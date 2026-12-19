@@ -17,6 +17,7 @@ namespace ValoStretchHelper
         private const string RunAppName = "ValoStretchHelper";
         private const string AutoStartTaskName = "ValoStretchHelper";
 
+        public string Language { get; set; }
         public string TargetDisplayDevice { get; set; }
         public int BridgeWidth { get; set; }
         public int BridgeHeight { get; set; }
@@ -43,6 +44,7 @@ namespace ValoStretchHelper
 
         public AppConfig()
         {
+            Language = "auto";
             TargetDisplayDevice = "";
             BridgeWidth = 1280;
             BridgeHeight = 882;
@@ -100,6 +102,7 @@ namespace ValoStretchHelper
                         map[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
                     }
 
+                    cfg.Language = ReadString(map, "Language", cfg.Language);
                     cfg.TargetDisplayDevice = ReadString(map, "TargetDisplayDevice", cfg.TargetDisplayDevice);
                     cfg.BridgeWidth = ReadInt(map, "BridgeWidth", cfg.BridgeWidth);
                     cfg.BridgeHeight = ReadInt(map, "BridgeHeight", cfg.BridgeHeight);
@@ -169,7 +172,8 @@ namespace ValoStretchHelper
         public void Save()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# ValoStretch 配置文件");
+            sb.AppendLine("# ValoStretch Config");
+            sb.AppendLine("Language=" + (string.IsNullOrWhiteSpace(Language) ? "auto" : Language));
             sb.AppendLine("TargetDisplayDevice=" + (TargetDisplayDevice ?? ""));
             sb.AppendLine("BridgeWidth=" + BridgeWidth);
             sb.AppendLine("BridgeHeight=" + BridgeHeight);
@@ -225,7 +229,7 @@ namespace ValoStretchHelper
                 }
                 catch (Exception ex)
                 {
-                    error = "关闭开机自启失败：" + ex.Message;
+                    error = I18n.T("关闭开机自启失败：", "Failed to disable startup: ") + ex.Message;
                     return false;
                 }
             }
@@ -243,14 +247,14 @@ namespace ValoStretchHelper
                 int code = RunSchtasks(string.Format("/Create /TN \"{0}\" /XML \"{1}\" /F", AutoStartTaskName, tempXml));
                 if (code != 0)
                 {
-                    error = string.Format("注册开机计划任务失败 (错误码 {0})", code);
+                    error = string.Format(I18n.T("注册开机计划任务失败 (错误码 {0})", "Failed to register startup task (code {0})"), code);
                     return false;
                 }
                 return true;
             }
             catch (Exception ex)
             {
-                error = "设置开机自启失败：" + ex.Message;
+                error = I18n.T("设置开机自启失败：", "Failed to configure startup: ") + ex.Message;
                 return false;
             }
             finally

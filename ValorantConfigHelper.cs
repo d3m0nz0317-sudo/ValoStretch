@@ -137,7 +137,7 @@ namespace ValoStretchHelper
             message = null;
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
-                message = "未找到指定的 GameUserSettings.ini。";
+                message = I18n.T("未找到指定的 GameUserSettings.ini。", "GameUserSettings.ini not found.");
                 return false;
             }
 
@@ -192,12 +192,12 @@ namespace ValoStretchHelper
                 fi.Refresh();
                 fi.IsReadOnly = setReadOnly;
 
-                message = "已锁定 " + filePath;
+                message = I18n.T("已锁定 ", "Locked ") + filePath;
                 return true;
             }
             catch (Exception ex)
             {
-                message = "修改失败：" + ex.Message;
+                message = I18n.T("修改失败：", "Failed to update: ") + ex.Message;
                 return false;
             }
         }
@@ -208,7 +208,7 @@ namespace ValoStretchHelper
             string backupPath = filePath + ".valostretch.bak";
             if (!File.Exists(backupPath))
             {
-                message = "未找到备份文件。";
+                message = I18n.T("未找到备份文件。", "No backup file found.");
                 return false;
             }
 
@@ -219,12 +219,12 @@ namespace ValoStretchHelper
                 File.Copy(backupPath, filePath, true);
                 fi.Refresh();
                 fi.IsReadOnly = false;
-                message = "已还原 " + filePath;
+                message = I18n.T("已还原 ", "Restored ") + filePath;
                 return true;
             }
             catch (Exception ex)
             {
-                message = "还原失败：" + ex.Message;
+                message = I18n.T("还原失败：", "Restore failed: ") + ex.Message;
                 return false;
             }
         }

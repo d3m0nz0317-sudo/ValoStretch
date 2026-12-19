@@ -27,8 +27,8 @@ namespace ValoStretchHelper
         {
             get
             {
-                string tag = IsPrimary ? "[主屏]" : "[副屏]";
-                string state = IsEnabled ? "已启用" : "已禁用";
+                string tag = IsPrimary ? I18n.T("[主屏]", "[Primary]") : I18n.T("[副屏]", "[Secondary]");
+                string state = IsEnabled ? I18n.T("已启用", "Enabled") : I18n.T("已禁用", "Disabled");
                 return string.Format("{0} {1} · {2}", tag, FriendlyName, state);
             }
         }
@@ -272,7 +272,7 @@ namespace ValoStretchHelper
             message = null;
             if (string.IsNullOrWhiteSpace(instanceId) || !instanceId.StartsWith("DISPLAY\\", StringComparison.OrdinalIgnoreCase))
             {
-                message = "无效的监视器设备 ID";
+                message = I18n.T("无效的监视器设备 ID", "Invalid monitor device ID");
                 return false;
             }
 
@@ -301,22 +301,24 @@ namespace ValoStretchHelper
                 {
                     if (proc == null)
                     {
-                        message = "未能启动 pnputil.exe";
+                        message = I18n.T("未能启动 pnputil.exe", "Failed to launch pnputil.exe");
                         return false;
                     }
                     proc.WaitForExit(10000);
                     if (proc.ExitCode == 0)
                     {
-                        message = enable ? "已启用监视器" : "已禁用监视器";
+                        message = enable ? I18n.T("已启用监视器", "Monitor enabled") : I18n.T("已禁用监视器", "Monitor disabled");
                         return true;
                     }
-                    message = string.Format("操作失败 (错误码 {0})", proc.ExitCode);
+                    message = string.Format(I18n.T("操作失败 (错误码 {0})", "Operation failed (code {0})"), proc.ExitCode);
                     return false;
                 }
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
-                message = ex.NativeErrorCode == 1223 ? "已取消权限授权" : ("执行失败：" + ex.Message);
+                message = ex.NativeErrorCode == 1223
+                    ? I18n.T("已取消权限授权", "Elevation cancelled")
+                    : (I18n.T("执行失败：", "Execution failed: ") + ex.Message);
                 return false;
             }
             catch (Exception ex)

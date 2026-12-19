@@ -85,7 +85,8 @@ namespace ValoStretchHelper
             error = null;
             UnregisterLogical(logicalId);
 
-            if (string.IsNullOrWhiteSpace(shortcutSpec) || shortcutSpec.Trim() == "无")
+            if (string.IsNullOrWhiteSpace(shortcutSpec) || shortcutSpec.Trim() == "无" ||
+                string.Equals(shortcutSpec.Trim(), "None", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -94,7 +95,7 @@ namespace ValoStretchHelper
             Keys key;
             if (!TryParseShortcut(shortcutSpec, out mods, out key))
             {
-                error = "快捷键格式无效：" + shortcutSpec;
+                error = I18n.T("快捷键格式无效：", "Invalid hotkey: ") + shortcutSpec;
                 return false;
             }
 
@@ -102,7 +103,7 @@ namespace ValoStretchHelper
             if (!RegisterRaw(logicalId, mods, key))
             {
                 int code = Marshal.GetLastWin32Error();
-                error = string.Format("{0} 已被其他软件占用 (错误码 {1})", shortcutSpec, code);
+                error = string.Format(I18n.T("{0} 已被其他软件占用 (错误码 {1})", "{0} is already in use (code {1})"), shortcutSpec, code);
                 return false;
             }
 
@@ -229,7 +230,7 @@ namespace ValoStretchHelper
             Keys keyCode = keyData & Keys.KeyCode;
             Keys modifiers = keyData & Keys.Modifiers;
 
-            if (keyCode == Keys.Back || keyCode == Keys.Delete) { Text = "无"; return true; }
+            if (keyCode == Keys.Back || keyCode == Keys.Delete) { Text = I18n.T("无", "None"); return true; }
             if (keyCode == Keys.Escape || keyCode == Keys.Tab) return base.ProcessCmdKey(ref msg, keyData);
             if (keyCode == Keys.ControlKey || keyCode == Keys.ShiftKey ||
                 keyCode == Keys.Menu || keyCode == Keys.LWin || keyCode == Keys.RWin) return true;

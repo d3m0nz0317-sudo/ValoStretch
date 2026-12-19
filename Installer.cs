@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using ValoStretchHelper;
 
 namespace ValoStretchInstaller
 {
@@ -129,6 +130,7 @@ namespace ValoStretchInstaller
     {
         private bool _checked;
         private bool _hover;
+        private string _subtitle;
 
         public bool Checked
         {
@@ -136,7 +138,11 @@ namespace ValoStretchInstaller
             set { if (_checked != value) { _checked = value; Invalidate(); } }
         }
 
-        public string Subtitle { get; set; }
+        public string Subtitle
+        {
+            get { return _subtitle; }
+            set { _subtitle = value; Invalidate(); }
+        }
 
         public ModernCheckRow()
         {
@@ -173,7 +179,7 @@ namespace ValoStretchInstaller
 
             int boxSize = DpiScale.Px(16);
             int bx = DpiScale.Px(8);
-            int by = string.IsNullOrEmpty(Subtitle) ? (Height - boxSize) / 2 : DpiScale.Px(7);
+            int by = string.IsNullOrEmpty(_subtitle) ? (Height - boxSize) / 2 : DpiScale.Px(7);
 
             Color boxFill = !Enabled ? Color.FromArgb(34, 40, 54)
                 : (_checked ? Color.FromArgb(59, 130, 246) : Color.FromArgb(28, 34, 48));
@@ -208,7 +214,7 @@ namespace ValoStretchInstaller
             int tw = Width - tx - DpiScale.Px(8);
             Color titleCol = Enabled ? ForeColor : Color.FromArgb(105, 118, 140);
 
-            if (string.IsNullOrEmpty(Subtitle))
+            if (string.IsNullOrEmpty(_subtitle))
             {
                 TextRenderer.DrawText(g, Text, Font, new Rectangle(tx, 0, tw, Height),
                     titleCol, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
@@ -219,8 +225,8 @@ namespace ValoStretchInstaller
                     titleCol, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 using (var subFont = new Font("Microsoft YaHei UI", 7.6F))
                 {
-                    TextRenderer.DrawText(g, Subtitle, subFont, new Rectangle(tx, DpiScale.Px(22), tw, DpiScale.Px(15)),
-                        Color.FromArgb(120, 134, 158), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+                    TextRenderer.DrawText(g, _subtitle, subFont, new Rectangle(tx, DpiScale.Px(22), tw, DpiScale.Px(15)),
+                        Color.FromArgb(120, 134, 158), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 }
             }
         }
@@ -271,7 +277,6 @@ namespace ValoStretchInstaller
     {
         private static readonly Color BgWindow = Color.FromArgb(13, 15, 21);
         private static readonly Color BgCard = Color.FromArgb(20, 24, 33);
-        private static readonly Color BgInput = Color.FromArgb(28, 34, 46);
         private static readonly Color BorderSubtle = Color.FromArgb(38, 46, 64);
 
         private static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
@@ -303,6 +308,8 @@ namespace ValoStretchInstaller
         private static extern bool DeleteObject(IntPtr hObj);
         [DllImport("shell32.dll")]
         private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool DeleteFileW(string lpFileName);
 
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int HTCAPTION = 0x2;
@@ -321,10 +328,11 @@ namespace ValoStretchInstaller
         private bool _installFinished;
         private bool _busy;
 
-        private ValoStretchHelper.DisplayModeInfo _maxMode;
-        private readonly List<Tuple<ValoStretchHelper.HealthCheckTarget, ValoStretchHelper.ResolutionHealthInfo>> _healthItems =
-            new List<Tuple<ValoStretchHelper.HealthCheckTarget, ValoStretchHelper.ResolutionHealthInfo>>();
+        private DisplayModeInfo _maxMode;
+        private readonly List<Tuple<HealthCheckTarget, ResolutionHealthInfo>> _healthItems =
+            new List<Tuple<HealthCheckTarget, ResolutionHealthInfo>>();
 
+        private ModernButton _btnLang;
         private Panel _pnlHealth;
         private ModernCheckRow _chkLocalBuild;
         private ModernCheckRow _chkBindGame;
@@ -345,13 +353,15 @@ namespace ValoStretchInstaller
         }
 
         private static int S(int px) { return DpiScale.Px(px); }
+        private static string T(string zh, string en) { return I18n.T(zh, en); }
 
         public InstallerForm()
         {
+            I18n.Apply("auto");
             string selfExe = Assembly.GetExecutingAssembly().Location;
             if (string.IsNullOrWhiteSpace(selfExe)) selfExe = Application.ExecutablePath;
             _pkgDir = (Path.GetDirectoryName(selfExe) ?? AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
-            _srcDir = Path.Combine(_pkgDir, "源码");
+            _srcDir = ResolveSourceDir(_pkgDir);
             _installDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ValoStretchHelper");
             _targetExe = Path.Combine(_installDir, "ValoStretchHelper.exe");
             _desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -363,6 +373,16 @@ namespace ValoStretchInstaller
             ApplyWindowRegion();
         }
 
+        private static string ResolveSourceDir(string pkgDir)
+        {
+            foreach (string sub in new[] { "src", "源码", "" })
+            {
+                string cand = string.IsNullOrEmpty(sub) ? pkgDir : Path.Combine(pkgDir, sub);
+                if (HasCompleteSource(cand)) return cand;
+            }
+            return Path.Combine(pkgDir, "src");
+        }
+
         private void ProbeEnvironment()
         {
             _alreadyInstalled = File.Exists(_targetExe);
@@ -370,20 +390,20 @@ namespace ValoStretchInstaller
             _canLocalBuild = !string.IsNullOrEmpty(_cscPath) && HasCompleteSource(_srcDir);
             _detectedGameLnk = FindDesktopGameShortcut();
 
-            _maxMode = ValoStretchHelper.DisplayManager.GetMaxPhysicalMode(null);
-            var targets = ValoStretchHelper.DisplayManager.GetHealthCheckTargets(null);
+            _maxMode = DisplayManager.GetMaxPhysicalMode(null);
+            var targets = DisplayManager.GetHealthCheckTargets(null);
             int maxCount = Math.Min(6, targets.Count);
             for (int i = 0; i < maxCount; i++)
             {
                 var t = targets[i];
-                var h = ValoStretchHelper.DisplayManager.CheckResolutionHealth(t.Width, t.Height, null);
+                var h = DisplayManager.CheckResolutionHealth(t.Width, t.Height, null);
                 _healthItems.Add(Tuple.Create(t, h));
             }
         }
 
         private void InitializeWindow(string selfExePath)
         {
-            Text = "ValoStretch 安装程序";
+            Text = T("ValoStretch 安装程序", "ValoStretch Setup");
             FormBorderStyle = FormBorderStyle.None;
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(S(BaseW), S(BaseH));
@@ -425,14 +445,12 @@ namespace ValoStretchInstaller
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // 外框微描边
             using (var path = DrawUtil.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), DpiScale.Pxf(11f)))
             using (var pen = new Pen(BorderSubtle, 1f))
             {
                 g.DrawPath(pen, path);
             }
 
-            // 顶部应用图标（提取 EXE 内嵌高清图标绘制）
             int pad = S(22);
             int iconSize = S(36);
             int iconY = S(20);
@@ -449,7 +467,6 @@ namespace ValoStretchInstaller
                     TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
 
-            // 精致安装向导胶囊徽章
             var badgeRect = new RectangleF(titleX + S(104), S(21), S(74), S(18));
             using (var bp = DrawUtil.RoundRect(badgeRect, DpiScale.Pxf(5f)))
             using (var bb = new SolidBrush(Color.FromArgb(26, 40, 66)))
@@ -458,13 +475,13 @@ namespace ValoStretchInstaller
                 g.FillPath(bb, bp);
                 g.DrawPath(bpen, bp);
             }
-            TextRenderer.DrawText(g, "SETUP v4.1", FontBadge, Rectangle.Round(badgeRect),
+            TextRenderer.DrawText(g, "SETUP v4.2", FontBadge, Rectangle.Round(badgeRect),
                 Color.FromArgb(147, 197, 253), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             string dispSummary = _maxMode != null
-                ? string.Format("当前显示器：{0}×{1} · 最高 {2}Hz", _maxMode.Width, _maxMode.Height, _maxMode.RefreshRate)
-                : "无畏契约拉伸分辨率自动化工具";
-            TextRenderer.DrawText(g, dispSummary, FontSmall, new Rectangle(titleX, S(41), Width - titleX - S(48), S(18)),
+                ? string.Format(T("当前显示器：{0}×{1} · 最高 {2}Hz", "Display: {0}×{1} · Max {2}Hz"), _maxMode.Width, _maxMode.Height, _maxMode.RefreshRate)
+                : T("无畏契约拉伸分辨率自动化工具", "Automated 4:3 Stretched Tool for VALORANT");
+            TextRenderer.DrawText(g, dispSummary, FontSmall, new Rectangle(titleX, S(41), Width - titleX - S(52), S(18)),
                 TextSecondary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
@@ -472,6 +489,22 @@ namespace ValoStretchInstaller
         {
             int pad = S(22);
             int w = ClientSize.Width - pad * 2;
+
+            _btnLang = new ModernButton
+            {
+                Text = I18n.IsEnglish ? "中" : "EN",
+                Font = FontBadge,
+                Location = new Point(ClientSize.Width - S(80), S(13)),
+                Size = new Size(S(30), S(24)),
+                CornerRadius = 6,
+                NormalColor = BgCard,
+                HoverColor = Color.FromArgb(32, 40, 56),
+                PressedColor = BgWindow,
+                BorderColor = BorderSubtle,
+                ForeColor = TextSecondary
+            };
+            _btnLang.Click += (s, e) => ToggleLanguage();
+            Controls.Add(_btnLang);
 
             var btnClose = new ModernButton
             {
@@ -487,7 +520,6 @@ namespace ValoStretchInstaller
             btnClose.Click += (s, e) => { if (!_busy) Close(); };
             Controls.Add(btnClose);
 
-            // 卡片1：显示器分辨率满刷体检
             int healthRows = (_healthItems.Count + 1) / 2;
             int healthCardH = S(34 + healthRows * 26 + 24);
             _pnlHealth = new Panel
@@ -499,7 +531,6 @@ namespace ValoStretchInstaller
             _pnlHealth.Paint += PnlHealth_Paint;
             Controls.Add(_pnlHealth);
 
-            // 卡片2：安装选项
             int optY = S(74) + healthCardH + S(12);
             int optH = S(156);
             var pnlOpt = new Panel
@@ -523,8 +554,6 @@ namespace ValoStretchInstaller
 
             _chkLocalBuild = new ModernCheckRow
             {
-                Text = "现场原生编译本机程序",
-                Subtitle = _canLocalBuild ? "调用系统自带编译器构建，无下载标记、免蓝屏拦截" : "将直接部署随包预编译版并自动解除下载锁定",
                 Checked = _canLocalBuild,
                 Enabled = _canLocalBuild,
                 Font = FontSmallBold,
@@ -536,8 +565,6 @@ namespace ValoStretchInstaller
             bool hasGameLnk = !string.IsNullOrEmpty(_detectedGameLnk);
             _chkBindGame = new ModernCheckRow
             {
-                Text = hasGameLnk ? ("绑定桌面图标：" + Path.GetFileNameWithoutExtension(_detectedGameLnk)) : "绑定桌面游戏图标",
-                Subtitle = hasGameLnk ? "打开游戏时自动托盘启动，关启动器自动退出（原图标已备份）" : "未检测到桌面游戏图标，安装后可在软件「设置」中手动绑定",
                 Checked = hasGameLnk,
                 Enabled = hasGameLnk,
                 Font = FontSmallBold,
@@ -548,8 +575,6 @@ namespace ValoStretchInstaller
 
             _chkDesktopLnk = new ModernCheckRow
             {
-                Text = "创建桌面快捷方式（ValoStretch）",
-                Subtitle = "安装路径：" + _installDir,
                 Checked = true,
                 Font = FontSmallBold,
                 Location = new Point(S(8), S(98)),
@@ -557,7 +582,6 @@ namespace ValoStretchInstaller
             };
             pnlOpt.Controls.Add(_chkDesktopLnk);
 
-            // 进度与状态区
             int progY = optY + optH + S(16);
             _progress = new ModernProgressBar
             {
@@ -569,7 +593,6 @@ namespace ValoStretchInstaller
 
             _lblStatus = new Label
             {
-                Text = _alreadyInstalled ? "检测到本机已安装，可直接覆盖升级或卸载" : "准备就绪，点击下方按钮开始安装",
                 Font = FontSmall,
                 ForeColor = TextSecondary,
                 Location = new Point(pad, progY + S(12)),
@@ -578,7 +601,6 @@ namespace ValoStretchInstaller
             };
             Controls.Add(_lblStatus);
 
-            // 底部双按钮栏（贴底对齐）
             int btnY = ClientSize.Height - S(62);
             int btnH = S(42);
             int uninstW = S(104);
@@ -586,7 +608,6 @@ namespace ValoStretchInstaller
 
             _btnPrimary = new ModernButton
             {
-                Text = _alreadyInstalled ? "更新安装" : "一键安装",
                 Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold),
                 Location = new Point(pad, btnY),
                 Size = new Size(w - uninstW - gap, btnH),
@@ -600,7 +621,6 @@ namespace ValoStretchInstaller
 
             _btnUninstall = new ModernButton
             {
-                Text = "卸载",
                 Font = new Font("Microsoft YaHei UI", 9.2F),
                 Location = new Point(pad + w - uninstW, btnY),
                 Size = new Size(uninstW, btnH),
@@ -615,7 +635,6 @@ namespace ValoStretchInstaller
             _btnUninstall.Click += OnUninstallClicked;
             Controls.Add(_btnUninstall);
 
-            // 若面板内容因 2K/4K 体检项变高而接近底部，动态增高窗口确保绝不重叠
             int minFormH = progY + S(44) + S(62);
             if (minFormH > ClientSize.Height)
             {
@@ -623,6 +642,72 @@ namespace ValoStretchInstaller
                 _btnPrimary.Location = new Point(pad, ClientSize.Height - S(62));
                 _btnUninstall.Location = new Point(pad + w - uninstW, ClientSize.Height - S(62));
             }
+
+            ApplyLanguageText();
+        }
+
+        public void ToggleLanguage()
+        {
+            I18n.Apply(I18n.IsEnglish ? "zh" : "en");
+            ApplyLanguageText();
+        }
+
+        public void ApplyLanguageText()
+        {
+            Text = T("ValoStretch 安装程序", "ValoStretch Setup");
+            if (_btnLang != null) { _btnLang.Text = I18n.IsEnglish ? "中" : "EN"; _btnLang.Invalidate(); }
+
+            if (_chkLocalBuild != null)
+            {
+                _chkLocalBuild.Text = T("现场原生编译本机程序", "Build locally from source");
+                _chkLocalBuild.Subtitle = _canLocalBuild
+                    ? T("调用系统自带编译器构建，无下载标记、免蓝屏拦截", "Uses built-in Windows csc.exe — avoids SmartScreen prompts")
+                    : T("将直接部署随包预编译版并自动解除下载锁定", "Will deploy prebuilt binary and unblock zone identifier");
+                _chkLocalBuild.Invalidate();
+            }
+
+            if (_chkBindGame != null)
+            {
+                bool hasGameLnk = !string.IsNullOrEmpty(_detectedGameLnk);
+                _chkBindGame.Text = hasGameLnk
+                    ? (T("绑定桌面图标：", "Bind desktop shortcut: ") + Path.GetFileNameWithoutExtension(_detectedGameLnk))
+                    : T("绑定桌面游戏图标", "Bind VALORANT desktop shortcut");
+                _chkBindGame.Subtitle = hasGameLnk
+                    ? T("打开游戏时自动托盘启动，关启动器自动退出（原图标已备份）", "Auto-start in tray with game & exit with launcher (backup kept)")
+                    : T("未检测到桌面游戏图标，安装后可在软件「设置」中手动绑定", "Not found on desktop; you can bind it later in app settings");
+                _chkBindGame.Invalidate();
+            }
+
+            if (_chkDesktopLnk != null)
+            {
+                _chkDesktopLnk.Text = T("创建桌面快捷方式（ValoStretch）", "Create desktop shortcut (ValoStretch)");
+                _chkDesktopLnk.Subtitle = T("安装路径：", "Install path: ") + _installDir;
+                _chkDesktopLnk.Invalidate();
+            }
+
+            if (_btnPrimary != null)
+            {
+                _btnPrimary.Text = _installFinished
+                    ? T("立即启动 ValoStretch", "Launch ValoStretch")
+                    : (_alreadyInstalled ? T("更新安装", "Update Install") : T("一键安装", "Install Now"));
+                _btnPrimary.Invalidate();
+            }
+
+            if (_btnUninstall != null)
+            {
+                _btnUninstall.Text = T("卸载", "Uninstall");
+                _btnUninstall.Invalidate();
+            }
+
+            if (_lblStatus != null && !_busy && !_installFinished)
+            {
+                _lblStatus.Text = _alreadyInstalled
+                    ? T("检测到本机已安装，可直接覆盖升级或卸载", "Existing installation found — update or uninstall below")
+                    : T("准备就绪，点击下方按钮开始安装", "Ready to install");
+            }
+
+            if (_pnlHealth != null) _pnlHealth.Invalidate();
+            Invalidate();
         }
 
         private void PnlHealth_Paint(object sender, PaintEventArgs e)
@@ -639,10 +724,10 @@ namespace ValoStretchInstaller
                 g.DrawPath(pen, path);
             }
 
-            string tierName = (_maxMode != null && _maxMode.Height >= 2160) ? "4K 屏推荐体检"
-                : (_maxMode != null && _maxMode.Height == 1600) ? "2.5K 屏推荐体检"
-                : (_maxMode != null && _maxMode.Height >= 1440) ? "2K 屏推荐体检"
-                : "本机拉伸分辨率满刷体检";
+            string tierName = (_maxMode != null && _maxMode.Height >= 2160) ? T("4K 屏推荐体检", "4K Display Health Check")
+                : (_maxMode != null && _maxMode.Height == 1600) ? T("2.5K 屏推荐体检", "2.5K Display Health Check")
+                : (_maxMode != null && _maxMode.Height >= 1440) ? T("2K 屏推荐体检", "2K Display Health Check")
+                : T("本机拉伸分辨率满刷体检", "Stretched Resolution Health Check");
 
             TextRenderer.DrawText(g, tierName, FontSmallBold,
                 new Rectangle(S(14), S(10), _pnlHealth.Width - S(28), S(18)),
@@ -668,7 +753,7 @@ namespace ValoStretchInstaller
                 {
                     missingCount++;
                     dotCol = TextDim;
-                    badge = "未创建";
+                    badge = T("未创建", "Missing");
                 }
                 else if (info.IsFullRefresh)
                 {
@@ -678,7 +763,7 @@ namespace ValoStretchInstaller
                 else
                 {
                     dotCol = AccentAmber;
-                    badge = info.MaxModeHz + "Hz 降刷";
+                    badge = info.MaxModeHz + T("Hz 降刷", "Hz Low");
                 }
 
                 int dotD = S(7);
@@ -701,8 +786,8 @@ namespace ValoStretchInstaller
 
             int footY = _pnlHealth.Height - S(24);
             string footTip = missingCount == 0
-                ? "以上常用拉伸分辨率均已就绪，安装后即可自动切换"
-                : string.Format("缺失项可在显卡控制面板按 {0}Hz 添加，或在软件「方案」里改选已有满刷项", _maxMode != null ? _maxMode.RefreshRate : 144);
+                ? T("以上常用拉伸分辨率均已就绪，安装后即可自动切换", "All recommended stretched resolutions are ready at max refresh rate")
+                : string.Format(T("缺失项可在显卡控制面板按 {0}Hz 添加，或在软件「方案」里改选已有满刷项", "Add missing modes at {0}Hz in GPU driver, or pick another preset in app"), _maxMode != null ? _maxMode.RefreshRate : 144);
 
             TextRenderer.DrawText(g, footTip, FontSmall,
                 new Rectangle(S(14), footY, _pnlHealth.Width - S(28), S(18)),
@@ -735,10 +820,12 @@ namespace ValoStretchInstaller
 
             try
             {
-                UpdateProgress(15, "正在检查并停止旧版进程...");
+                UpdateProgress(15, T("正在检查并停止旧版进程...", "Stopping existing ValoStretch process..."));
                 await Task.Run(() => StopRunningHelper());
 
-                UpdateProgress(35, doLocalBuild ? "正在使用系统原生编译器现场构建本机程序..." : "正在部署程序文件...");
+                UpdateProgress(35, doLocalBuild
+                    ? T("正在使用系统原生编译器现场构建本机程序...", "Compiling native binary locally via Windows csc.exe...")
+                    : T("正在部署程序文件...", "Deploying application binary..."));
                 Directory.CreateDirectory(_installDir);
 
                 bool deployed = false;
@@ -750,37 +837,37 @@ namespace ValoStretchInstaller
                 if (!deployed)
                 {
                     string prebuilt = Path.Combine(_pkgDir, "ValoStretchHelper.exe");
-                    if (!File.Exists(prebuilt)) throw new FileNotFoundException("未找到 ValoStretchHelper.exe，请先完整解压压缩包。");
+                    if (!File.Exists(prebuilt))
+                        throw new FileNotFoundException(T("未找到 ValoStretchHelper.exe，请先完整解压压缩包。", "ValoStretchHelper.exe not found. Please extract the full ZIP first."));
                     File.Copy(prebuilt, _targetExe, true);
                     TryUnblockFile(_targetExe);
                 }
 
-                string readmeSrc = Path.Combine(_pkgDir, "使用说明.txt");
-                if (File.Exists(readmeSrc))
+                foreach (string docName in new[] { "README.md", "使用说明.txt" })
                 {
-                    File.Copy(readmeSrc, Path.Combine(_installDir, "使用说明.txt"), true);
+                    string docSrc = Path.Combine(_pkgDir, docName);
+                    if (File.Exists(docSrc)) File.Copy(docSrc, Path.Combine(_installDir, docName), true);
                 }
 
-                UpdateProgress(72, "正在创建快捷方式与游戏联动...");
+                UpdateProgress(72, T("正在创建快捷方式与游戏联动...", "Creating shortcuts & launcher binding..."));
                 if (doDesktopLnk)
                 {
                     string helperLnk = Path.Combine(_desktopDir, "ValoStretch.lnk");
-                    SaveShortcut(helperLnk, _targetExe, "", _installDir, _targetExe + ",0", "ValoStretch 无畏契约拉伸助手");
+                    SaveShortcut(helperLnk, _targetExe, "", _installDir, _targetExe + ",0", "ValoStretch");
                 }
 
-                if (doBindGame)
-                {
-                    BindGameShortcut(_detectedGameLnk);
-                }
+                if (doBindGame) BindGameShortcut(_detectedGameLnk);
 
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
 
                 _alreadyInstalled = true;
                 _installFinished = true;
                 _progress.FillColor = AccentGreen;
-                UpdateProgress(100, doLocalBuild ? "安装完成（本机现场编译，免蓝屏拦截）" : "安装完成，点击下方按钮立即启动");
+                UpdateProgress(100, doLocalBuild
+                    ? T("安装完成（本机现场编译，免蓝屏拦截）", "Installed (built locally — SmartScreen-free)")
+                    : T("安装完成，点击下方按钮立即启动", "Installation complete"));
 
-                _btnPrimary.Text = "立即启动 ValoStretch";
+                _btnPrimary.Text = T("立即启动 ValoStretch", "Launch ValoStretch");
                 _btnPrimary.NormalColor = AccentGreen;
                 _btnPrimary.HoverColor = AccentGreenHover;
                 _btnPrimary.PressedColor = Color.FromArgb(12, 156, 108);
@@ -790,32 +877,30 @@ namespace ValoStretchInstaller
             catch (Exception ex)
             {
                 _progress.FillColor = AccentRed;
-                UpdateProgress(100, "安装失败：" + ex.Message);
+                UpdateProgress(100, T("安装失败：", "Install failed: ") + ex.Message);
             }
-            finally
-            {
-                SetBusy(false);
-            }
+            finally { SetBusy(false); }
         }
 
         private async void OnUninstallClicked(object sender, EventArgs e)
         {
             if (_busy) return;
             var ans = MessageBox.Show(this,
-                "确定卸载 ValoStretch？\r\n将自动还原桌面原版游戏快捷方式并清理开机自启任务。",
-                "ValoStretch 卸载确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                T("确定卸载 ValoStretch？\r\n将自动还原桌面原版游戏快捷方式并清理开机自启任务。",
+                  "Uninstall ValoStretch?\r\nYour original desktop game shortcut will be restored and startup task removed."),
+                T("ValoStretch 卸载确认", "Confirm Uninstall"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (ans != DialogResult.Yes) return;
 
             SetBusy(true);
             try
             {
-                UpdateProgress(20, "正在退出运行中的 ValoStretch...");
+                UpdateProgress(20, T("正在退出运行中的 ValoStretch...", "Stopping ValoStretch..."));
                 await Task.Run(() => StopRunningHelper());
 
-                UpdateProgress(50, "正在还原桌面原版游戏快捷方式...");
+                UpdateProgress(50, T("正在还原桌面原版游戏快捷方式...", "Restoring original game shortcut..."));
                 RestoreBoundGameShortcut();
 
-                UpdateProgress(75, "正在清理开机自启与安装目录...");
+                UpdateProgress(75, T("正在清理开机自启与安装目录...", "Removing startup task and files..."));
                 await Task.Run(() =>
                 {
                     RunHidden("schtasks.exe", "/Delete /TN \"ValoStretchHelper\" /F", 5000);
@@ -842,8 +927,8 @@ namespace ValoStretchInstaller
                 _alreadyInstalled = false;
                 _installFinished = false;
                 _progress.FillColor = AccentGreen;
-                UpdateProgress(100, "卸载完成，已完整还原桌面快捷方式与系统环境");
-                _btnPrimary.Text = "一键安装";
+                UpdateProgress(100, T("卸载完成，已完整还原桌面快捷方式与系统环境", "Uninstalled cleanly and restored original shortcut"));
+                _btnPrimary.Text = T("一键安装", "Install Now");
                 _btnPrimary.NormalColor = AccentBlue;
                 _btnPrimary.HoverColor = AccentBlueHover;
                 _btnPrimary.Invalidate();
@@ -852,12 +937,9 @@ namespace ValoStretchInstaller
             catch (Exception ex)
             {
                 _progress.FillColor = AccentRed;
-                UpdateProgress(100, "卸载异常：" + ex.Message);
+                UpdateProgress(100, T("卸载异常：", "Uninstall error: ") + ex.Message);
             }
-            finally
-            {
-                SetBusy(false);
-            }
+            finally { SetBusy(false); }
         }
 
         private void SetBusy(bool busy)
@@ -876,8 +958,6 @@ namespace ValoStretchInstaller
             _lblStatus.Text = msg;
         }
 
-        // ==================== 底层安装/编译/快捷方式操作 ====================
-
         private static void StopRunningHelper()
         {
             try
@@ -885,11 +965,7 @@ namespace ValoStretchInstaller
                 var procs = Process.GetProcessesByName("ValoStretchHelper");
                 for (int i = 0; i < procs.Length; i++)
                 {
-                    try
-                    {
-                        procs[i].Kill();
-                        procs[i].WaitForExit(3000);
-                    }
+                    try { procs[i].Kill(); procs[i].WaitForExit(3000); }
                     catch { }
                     finally { procs[i].Dispose(); }
                 }
@@ -915,14 +991,14 @@ namespace ValoStretchInstaller
 
         private static readonly string[] HelperSourceNames = new[]
         {
-            "Program.cs", "AppConfig.cs", "DisplayManager.cs", "VibranceManager.cs",
+            "I18n.cs", "Program.cs", "AppConfig.cs", "DisplayManager.cs", "VibranceManager.cs",
             "ProcessWatcher.cs", "GameLogWatcher.cs", "HotkeyManager.cs",
             "MonitorDeviceHelper.cs", "ValorantConfigHelper.cs", "LauncherBinder.cs", "MainForm.cs"
         };
 
         private static bool HasCompleteSource(string srcDir)
         {
-            if (!Directory.Exists(srcDir)) return false;
+            if (string.IsNullOrEmpty(srcDir) || !Directory.Exists(srcDir)) return false;
             if (!File.Exists(Path.Combine(srcDir, "app.manifest"))) return false;
             for (int i = 0; i < HelperSourceNames.Length; i++)
             {
@@ -951,36 +1027,19 @@ namespace ValoStretchInstaller
                 int code = RunHidden(cscPath, sb.ToString(), 25000);
                 return code == 0 && File.Exists(outExe);
             }
-            catch
-            {
-                return false;
-            }
+            catch { return false; }
         }
 
         private static void TryUnblockFile(string path)
         {
-            try
-            {
-                string zoneFile = path + ":Zone.Identifier";
-                DeleteFileW(zoneFile);
-            }
-            catch { }
+            try { DeleteFileW(path + ":Zone.Identifier"); } catch { }
         }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool DeleteFileW(string lpFileName);
 
         private static int RunHidden(string fileName, string args, int timeoutMs)
         {
             try
             {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var psi = new ProcessStartInfo { FileName = fileName, Arguments = args, UseShellExecute = false, CreateNoWindow = true };
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return -1;
@@ -1039,13 +1098,9 @@ namespace ValoStretchInstaller
                 }
             }
 
-            SaveShortcut(
-                gameLnkPath,
-                _targetExe,
+            SaveShortcut(gameLnkPath, _targetExe,
                 string.Format("--minimized --launch \"{0}\"", backupLnk),
-                _installDir,
-                iconLoc,
-                "启动无畏契约并自动运行 ValoStretch");
+                _installDir, iconLoc, "Launch VALORANT with ValoStretch");
 
             File.WriteAllText(recordPath, gameLnkPath, new UTF8Encoding(false));
         }
@@ -1067,8 +1122,7 @@ namespace ValoStretchInstaller
 
         private static string ReadShortcutProperty(string lnkPath, string propName)
         {
-            object shell = null;
-            object sc = null;
+            object shell = null, sc = null;
             try
             {
                 Type t = Type.GetTypeFromProgID("WScript.Shell");
@@ -1087,8 +1141,7 @@ namespace ValoStretchInstaller
 
         private static void SaveShortcut(string lnkPath, string targetPath, string args, string workDir, string iconLoc, string desc)
         {
-            object shell = null;
-            object sc = null;
+            object shell = null, sc = null;
             try
             {
                 Type t = Type.GetTypeFromProgID("WScript.Shell");
@@ -1098,10 +1151,8 @@ namespace ValoStretchInstaller
                 sct.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetPath });
                 sct.InvokeMember("Arguments", BindingFlags.SetProperty, null, sc, new object[] { args ?? "" });
                 sct.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { workDir ?? "" });
-                if (!string.IsNullOrWhiteSpace(iconLoc))
-                    sct.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconLoc });
-                if (!string.IsNullOrWhiteSpace(desc))
-                    sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { desc });
+                if (!string.IsNullOrWhiteSpace(iconLoc)) sct.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconLoc });
+                if (!string.IsNullOrWhiteSpace(desc)) sct.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { desc });
                 sct.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
             }
             finally

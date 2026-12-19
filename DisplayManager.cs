@@ -18,7 +18,9 @@ namespace ValoStretchHelper
         {
             get
             {
-                string tag = IsPrimary ? "主屏" : ("副屏" + Index);
+                string tag = IsPrimary
+                    ? I18n.T("主屏", "Primary")
+                    : (I18n.T("副屏", "Display ") + Index);
                 return string.Format("{0} · {1}×{2}", tag, Width, Height);
             }
         }
@@ -71,9 +73,9 @@ namespace ValoStretchHelper
         {
             get
             {
-                if (!Exists) return "未创建";
-                if (IsFullRefresh) return string.Format("✓ 满刷 {0}Hz", MaxModeHz);
-                return string.Format("⚠ 仅 {0}Hz (低于最高 {1}Hz)", MaxModeHz, DisplayMaxHz);
+                if (!Exists) return I18n.T("未创建", "Not created");
+                if (IsFullRefresh) return string.Format(I18n.T("✓ 满刷 {0}Hz", "OK {0}Hz"), MaxModeHz);
+                return string.Format(I18n.T("⚠ 仅 {0}Hz (低于最高 {1}Hz)", "{0}Hz (below {1}Hz)"), MaxModeHz, DisplayMaxHz);
             }
         }
     }
@@ -107,7 +109,7 @@ namespace ValoStretchHelper
         {
             get
             {
-                if (IsSingleStep) return string.Format("仅 {0}×{1}", BridgeWidth, BridgeHeight);
+                if (IsSingleStep) return string.Format(I18n.T("仅 {0}×{1}", "{0}×{1} Only"), BridgeWidth, BridgeHeight);
                 return string.Format("{0}×{1} → {2}×{3}", BridgeWidth, BridgeHeight, StretchWidth, StretchHeight);
             }
         }
@@ -610,41 +612,42 @@ namespace ValoStretchHelper
             if (maxPhysH >= 2160)
             {
                 bool match4k = (maxPhysH >= 2160);
-                AddPreset(list, modes, maxHz, 3136, 2160, 2880, 2160, "4K", "4:3 超清", match4k);
-                AddPreset(list, modes, maxHz, 3136, 2160, 3136, 2160, "4K", "免二段", match4k);
+                AddPreset(list, modes, maxHz, 3136, 2160, 2880, 2160, "4K", I18n.T("4:3 超清", "4:3 UHD"), match4k);
+                AddPreset(list, modes, maxHz, 3136, 2160, 3136, 2160, "4K", I18n.T("免二段", "1-Step"), match4k);
             }
 
             // 2.5K 16:10 笔记本档 (2560x1600)
             if (maxPhysH == 1600 || (maxPhysW >= 2560 && maxPhysH >= 1600 && maxPhysH < 2160))
             {
                 bool match1600 = (maxPhysH == 1600);
-                AddPreset(list, modes, maxHz, bridge1600W, 1600, 2132, 1600, "2.5K", "4:3 满高", match1600);
-                AddPreset(list, modes, maxHz, bridge1600W, 1600, bridge1600W, 1600, "2.5K", "免二段", match1600);
+                AddPreset(list, modes, maxHz, bridge1600W, 1600, 2132, 1600, "2.5K", I18n.T("4:3 满高", "4:3 16:10"), match1600);
+                AddPreset(list, modes, maxHz, bridge1600W, 1600, bridge1600W, 1600, "2.5K", I18n.T("免二段", "1-Step"), match1600);
             }
 
             // 2K 档 (2560x1440 及以上)
             if (maxPhysH >= 1440)
             {
                 bool match2k = (maxPhysH == 1440);
-                AddPreset(list, modes, maxHz, bridge2kW, 1440, 1920, 1440, "2K", "4:3 高清", match2k);
-                AddPreset(list, modes, maxHz, bridge2kW, 1440, 1800, 1440, "2K", "5:4 更宽", match2k);
-                AddPreset(list, modes, maxHz, bridge2kW, 1440, bridge2kW, 1440, "2K", "免二段", match2k);
+                AddPreset(list, modes, maxHz, bridge2kW, 1440, 1920, 1440, "2K", I18n.T("4:3 高清", "4:3 QHD"), match2k);
+                AddPreset(list, modes, maxHz, bridge2kW, 1440, 1800, 1440, "2K", I18n.T("5:4 更宽", "5:4 Wide"), match2k);
+                AddPreset(list, modes, maxHz, bridge2kW, 1440, bridge2kW, 1440, "2K", I18n.T("免二段", "1-Step"), match2k);
             }
 
             // 1080P 档 (1920x1080 及以上)
             if (maxPhysH >= 1080)
             {
                 bool match1080 = (maxPhysH == 1080);
-                AddPreset(list, modes, maxHz, 1568, 1080, 1440, 1080, "1080P", "4:3 高清", match1080);
-                AddPreset(list, modes, maxHz, 1568, 1080, 1350, 1080, "1080P", "5:4 更宽", match1080);
-                AddPreset(list, modes, maxHz, 1568, 1080, 1568, 1080, "1080P", "免二段", match1080);
+                AddPreset(list, modes, maxHz, 1568, 1080, 1440, 1080, "1080P", I18n.T("4:3 高清", "4:3 FHD"), match1080);
+                AddPreset(list, modes, maxHz, 1568, 1080, 1350, 1080, "1080P", I18n.T("5:4 更宽", "5:4 Wide"), match1080);
+                AddPreset(list, modes, maxHz, 1568, 1080, 1568, 1080, "1080P", I18n.T("免二段", "1-Step"), match1080);
             }
 
             // 经典通用档（所有显示器通用）
             bool matchClassic = (maxPhysH <= 1080);
-            AddPreset(list, modes, maxHz, 1280, 882, 1280, 960, "经典", "4:3 经典", matchClassic);
-            AddPreset(list, modes, maxHz, 1280, 882, 1280, 1024, "经典", "5:4 经典", false);
-            AddPreset(list, modes, maxHz, 1280, 882, 1280, 882, "经典", "免二段", false);
+            string classicTag = I18n.T("经典", "Classic");
+            AddPreset(list, modes, maxHz, 1280, 882, 1280, 960, classicTag, I18n.T("4:3 经典", "4:3 Classic"), matchClassic);
+            AddPreset(list, modes, maxHz, 1280, 882, 1280, 1024, classicTag, I18n.T("5:4 经典", "5:4 Classic"), false);
+            AddPreset(list, modes, maxHz, 1280, 882, 1280, 882, classicTag, I18n.T("免二段", "1-Step"), false);
 
             return list;
         }
@@ -760,17 +763,22 @@ namespace ValoStretchHelper
                     var rec = RecommendBridgeForTarget(width, height, deviceName);
                     if (rec.ExistsInSystem && (rec.Width != width || rec.Height != height))
                     {
-                        msg = string.Format("未检测到 {0}×{1}，可在显卡添加或改选 {2} ({3}Hz)",
+                        msg = string.Format(
+                            I18n.T("未检测到 {0}×{1}，可在显卡添加或改选 {2} ({3}Hz)", "{0}×{1} not found; add in GPU driver or use {2} ({3}Hz)"),
                             width, height, rec.ResolutionKey, rec.RefreshRate);
                     }
                     else
                     {
-                        msg = string.Format("未检测到 {0}×{1}，请在显卡驱动自定义添加", width, height);
+                        msg = string.Format(
+                            I18n.T("未检测到 {0}×{1}，请在显卡驱动自定义添加", "{0}×{1} not found; add as custom resolution in GPU driver"),
+                            width, height);
                     }
                 }
                 else
                 {
-                    msg = string.Format("未检测到 {0}×{1}，请在显卡驱动自定义添加", width, height);
+                    msg = string.Format(
+                        I18n.T("未检测到 {0}×{1}，请在显卡驱动自定义添加", "{0}×{1} not found; add as custom resolution in GPU driver"),
+                        width, height);
                 }
                 return new SwitchResult { Success = false, DisplayMaxHz = displayMaxHz, Message = msg };
             }
@@ -789,7 +797,7 @@ namespace ValoStretchHelper
                     DisplayMaxHz = displayMaxHz,
                     AppliedMode = cur,
                     Message = reduced
-                        ? string.Format("{0}×{1} · {2}Hz (低于最高 {3}Hz)", cur.Width, cur.Height, cur.RefreshRate, displayMaxHz)
+                        ? string.Format(I18n.T("{0}×{1} · {2}Hz (低于最高 {3}Hz)", "{0}×{1} · {2}Hz (below {3}Hz)"), cur.Width, cur.Height, cur.RefreshRate, displayMaxHz)
                         : string.Format("{0}×{1} · {2}Hz", cur.Width, cur.Height, cur.RefreshRate)
                 };
             }
@@ -821,8 +829,8 @@ namespace ValoStretchHelper
                     DisplayMaxHz = displayMaxHz,
                     AppliedMode = after,
                     Message = reduced
-                        ? string.Format("已切至 {0}×{1} · {2}Hz (低于最高 {3}Hz)", after.Width, after.Height, after.RefreshRate, displayMaxHz)
-                        : string.Format("已切至 {0}×{1} · {2}Hz", after.Width, after.Height, after.RefreshRate)
+                        ? string.Format(I18n.T("已切至 {0}×{1} · {2}Hz (低于最高 {3}Hz)", "Switched to {0}×{1} · {2}Hz (below {3}Hz)"), after.Width, after.Height, after.RefreshRate, displayMaxHz)
+                        : string.Format(I18n.T("已切至 {0}×{1} · {2}Hz", "Switched to {0}×{1} · {2}Hz"), after.Width, after.Height, after.RefreshRate)
                 };
             }
 
@@ -830,7 +838,7 @@ namespace ValoStretchHelper
             {
                 Success = false,
                 DisplayMaxHz = displayMaxHz,
-                Message = string.Format("切换 {0}×{1} @{2}Hz 失败：{3} ({4})",
+                Message = string.Format(I18n.T("切换 {0}×{1} @{2}Hz 失败：{3} ({4})", "Failed to switch {0}×{1} @{2}Hz: {3} ({4})"),
                     bestDm.dmPelsWidth, bestDm.dmPelsHeight, bestDm.dmDisplayFrequency, FormatChangeError(code), code)
             };
         }
@@ -850,13 +858,13 @@ namespace ValoStretchHelper
         {
             switch (code)
             {
-                case DISP_CHANGE_RESTART: return "需要重启生效";
-                case DISP_CHANGE_FAILED: return "显卡驱动拒绝";
-                case DISP_CHANGE_BADMODE: return "不支持此模式";
-                case DISP_CHANGE_NOTUPDATED: return "无法更新设置";
-                case DISP_CHANGE_BADFLAGS: return "无效标志";
-                case DISP_CHANGE_BADPARAM: return "无效参数";
-                default: return "未知错误";
+                case DISP_CHANGE_RESTART: return I18n.T("需要重启生效", "Restart required");
+                case DISP_CHANGE_FAILED: return I18n.T("显卡驱动拒绝", "Driver rejected");
+                case DISP_CHANGE_BADMODE: return I18n.T("不支持此模式", "Unsupported mode");
+                case DISP_CHANGE_NOTUPDATED: return I18n.T("无法更新设置", "Update failed");
+                case DISP_CHANGE_BADFLAGS: return I18n.T("无效标志", "Bad flags");
+                case DISP_CHANGE_BADPARAM: return I18n.T("无效参数", "Bad parameter");
+                default: return I18n.T("未知错误", "Unknown error");
             }
         }
     }

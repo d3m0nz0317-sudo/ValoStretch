@@ -74,8 +74,7 @@ namespace ValoStretchHelper
                     }
                     else
                     {
-                        // 用户手动选了一个启动器 .exe：在桌面直接创建/更新“无畏契约.lnk”
-                        targetDesktopLnk = Path.Combine(desktop, "无畏契约.lnk");
+                        targetDesktopLnk = Path.Combine(desktop, I18n.T("无畏契约.lnk", "VALORANT.lnk"));
                         launchArgPath = manualExeOrLnk;
                         iconLocation = manualExeOrLnk + ",0";
 
@@ -94,7 +93,7 @@ namespace ValoStretchHelper
                         string autoLauncher = FindInstalledLauncherExe();
                         if (!string.IsNullOrEmpty(autoLauncher))
                         {
-                            targetDesktopLnk = Path.Combine(desktop, "无畏契约.lnk");
+                            targetDesktopLnk = Path.Combine(desktop, I18n.T("无畏契约.lnk", "VALORANT.lnk"));
                             launchArgPath = autoLauncher;
                             iconLocation = autoLauncher + ",0";
                         }
@@ -116,7 +115,7 @@ namespace ValoStretchHelper
                         string existingBackup = File.Exists(BackupLnkPath) ? BackupLnkPath : null;
                         if (existingBackup == null)
                         {
-                            message = "当前桌面快捷方式已绑定过本程序。";
+                            message = I18n.T("当前桌面快捷方式已绑定过本程序。", "Desktop shortcut is already bound.");
                             return true;
                         }
                         launchArgPath = existingBackup;
@@ -146,15 +145,15 @@ namespace ValoStretchHelper
                     string.Format("--minimized --launch \"{0}\"", launchArgPath),
                     BaseDir,
                     iconLocation,
-                    "启动无畏契约并自动静默打开真拉伸安全助手");
+                    I18n.T("启动无畏契约并自动静默打开真拉伸安全助手", "Launch VALORANT with ValoStretch in tray"));
 
                 File.WriteAllText(RecordPath, targetDesktopLnk, new UTF8Encoding(false));
-                message = "✓ 已绑定桌面「" + Path.GetFileNameWithoutExtension(targetDesktopLnk) + "」，图标保持原版不变";
+                message = I18n.T("已绑定桌面「", "Bound shortcut: ") + Path.GetFileNameWithoutExtension(targetDesktopLnk) + I18n.T("」", "");
                 return true;
             }
             catch (Exception ex)
             {
-                message = "绑定启动器失败：" + ex.Message;
+                message = I18n.T("绑定启动器失败：", "Failed to bind launcher: ") + ex.Message;
                 return false;
             }
         }
@@ -173,16 +172,16 @@ namespace ValoStretchHelper
                 {
                     File.Copy(BackupLnkPath, target, true);
                     try { File.Delete(RecordPath); } catch { }
-                    message = "已解绑并 100% 还原桌面原版游戏快捷方式";
+                    message = I18n.T("已解绑并还原桌面原版游戏快捷方式", "Unbound and restored original game shortcut");
                     return true;
                 }
 
-                message = "未找到原版快捷方式备份，无需还原";
+                message = I18n.T("未找到原版快捷方式备份，无需还原", "No original shortcut backup found");
                 return false;
             }
             catch (Exception ex)
             {
-                message = "解绑失败：" + ex.Message;
+                message = I18n.T("解绑失败：", "Failed to unbind: ") + ex.Message;
                 return false;
             }
         }

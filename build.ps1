@@ -9,16 +9,17 @@ if (-not $csc) {
 }
 
 if (-not $csc) {
-    throw "未找到 .NET Framework csc.exe 编译器。"
+    throw "No .NET Framework csc.exe compiler found."
 }
 
 $manifest = Join-Path $dir "app.manifest"
 $appIco = Join-Path $dir "app.ico"
 $setupIco = Join-Path $dir "setup.ico"
 
-# 1. 编译主程序 ValoStretchHelper.exe（内嵌高清多尺寸 app.ico）
+# 1. Build ValoStretchHelper.exe (Bilingual EN/ZH + embedded multi-size app.ico)
 $outHelper = Join-Path $dir "ValoStretchHelper.exe"
 $helperSources = @(
+    (Join-Path $dir "I18n.cs"),
     (Join-Path $dir "Program.cs"),
     (Join-Path $dir "AppConfig.cs"),
     (Join-Path $dir "DisplayManager.cs"),
@@ -41,15 +42,15 @@ $helperArgs = @(
 if (Test-Path $appIco) { $helperArgs += "/win32icon:$appIco" }
 $helperArgs += $helperSources
 
-Write-Host "使用编译器: $csc"
+Write-Host "Compiler: $csc"
 & $csc @helperArgs
-if ($LASTEXITCODE -ne 0) { throw "主程序编译失败，退出码: $LASTEXITCODE" }
-Write-Host "主程序编译成功: $outHelper"
+if ($LASTEXITCODE -ne 0) { throw "Helper build failed, exit code: $LASTEXITCODE" }
+Write-Host "Built: $outHelper"
 
-# 2. 若包含 Installer.cs，同步编译图形化安装程序 ValoStretch安装程序.exe（内嵌高清 setup.ico）
+# 2. Build ValoStretchSetup.exe (Bilingual GUI Setup & Uninstaller + embedded setup.ico)
 $installerCs = Join-Path $dir "Installer.cs"
 if (Test-Path $installerCs) {
-    $outSetup = Join-Path $dir "ValoStretch安装程序.exe"
+    $outSetup = Join-Path $dir "ValoStretchSetup.exe"
     $setupArgs = @(
         "/nologo", "/warn:4", "/target:winexe", "/optimize+", "/platform:anycpu",
         "/win32manifest:$manifest",
@@ -58,10 +59,11 @@ if (Test-Path $installerCs) {
     )
     if (Test-Path $setupIco) { $setupArgs += "/win32icon:$setupIco" }
     $setupArgs += @(
+        (Join-Path $dir "I18n.cs"),
         $installerCs,
         (Join-Path $dir "DisplayManager.cs")
     )
     & $csc @setupArgs
-    if ($LASTEXITCODE -ne 0) { throw "安装程序编译失败，退出码: $LASTEXITCODE" }
-    Write-Host "安装程序编译成功: $outSetup"
+    if ($LASTEXITCODE -ne 0) { throw "Setup build failed, exit code: $LASTEXITCODE" }
+    Write-Host "Built: $outSetup"
 }
