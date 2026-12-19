@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Media;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -504,6 +505,9 @@ namespace ValoStretchHelper
         private int _suiteAbsentCount;
 
         private bool _valorantRunning;
+        private bool _lastLogActiveUi;
+        private bool _lastLogCandidateUi;
+        private Rectangle _gameStatusRect;
         private bool _isInStretchedSession;
         private string _lastStretchedDevice;
         private DisplayModeInfo _lastStretchedNativeMode;
@@ -764,11 +768,21 @@ namespace ValoStretchHelper
             if (needLog && !_logTimer.Enabled)
             {
                 _logWatcher.AttachLatest(true, true);
+                _lastLogActiveUi = _logWatcher.IsConfirmedActive;
+                _lastLogCandidateUi = _logWatcher.HasAnyCandidateLog;
                 if (_logWatcher.LastKnownState != GameFlowState.None)
                 {
                     _currentFlow = _logWatcher.LastKnownState;
-                    if (Visible) Invalidate();
+                    if (_currentFlow == GameFlowState.InGame)
+                    {
+                        _currentDisplay = DisplayManager.GetCurrentMode(GetActiveDisplayDevice());
+                        if (!IsAtMode(_config.StretchWidth, _config.StretchHeight))
+                        {
+                            SwitchToStretch();
+                        }
+                    }
                 }
+                if (Visible) Invalidate();
                 _logTimer.Start();
             }
             else if (!needLog && _logTimer.Enabled)
@@ -824,7 +838,7 @@ namespace ValoStretchHelper
                 g.DrawPath(pen, path);
             }
 
-            // 精致版本胶囊徽章（v4.3）
+            // 精致版本胶囊徽章（v4.4）
             var verRect = new RectangleF(S(112), S(15), S(36), S(17));
             using (var vp = RoundedButton.CreateRoundRect(verRect, UiScale.Pxf(5f)))
             using (var vb = new SolidBrush(Color.FromArgb(24, 30, 44)))
@@ -833,7 +847,7 @@ namespace ValoStretchHelper
                 g.FillPath(vb, vp);
                 g.DrawPath(vpen, vp);
             }
-            TextRenderer.DrawText(g, "v4.3", FontBadge, Rectangle.Round(verRect),
+            TextRenderer.DrawText(g, "v4.4", FontBadge, Rectangle.Round(verRect),
                 TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             string resText = _currentDisplay != null
@@ -865,27 +879,127 @@ namespace ValoStretchHelper
             TextRenderer.DrawText(g, resText, FontPill, new Rectangle(px + S(19), py, pw - S(21), ph),
                 TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
-            string gameLabel = !_valorantRunning ? T("○ 待机", "○ Idle")
-                : (_currentFlow == GameFlowState.InGame ? T("● 局内", "● In-Game")
-                : (_currentFlow == GameFlowState.MainMenu ? T("● 大厅", "● Lobby") : T("● 游戏中", "● Running")));
-            if (_vibranceActive)
+            bool needLogDiagnostic = _valorantRunning && _config.AutoInGameSwitch && !IsSingle882Mode();
+            bool logMissing = needLogDiagnostic && !_logWatcher.HasAnyCandidateLog;
+            bool logReadOnly = needLogDiagnostic && !_logWatcher.IsConfirmedActive && _logWatcher.IsCandidateReadOnly;
+
+            string gameLabel;
+            Color gameColor;
+            if (!_valorantRunning)
+            {
+                gameLabel = T("○ 待机", "○ Idle");
+                gameColor = TextDim;
+            }
+            else if (_currentFlow == GameFlowState.InGame)
+            {
+                gameLabel = T("● 局内", "● In-Game");
+                gameColor = AccentGreen;
+            }
+            else if (_currentFlow == GameFlowState.Pregame)
+            {
+                gameLabel = T("● 选人", "● Agent");
+                gameColor = AccentGreen;
+            }
+            else if (_currentFlow == GameFlowState.MainMenu)
+            {
+                gameLabel = T("● 大厅", "● Lobby");
+                gameColor = AccentGreen;
+            }
+            else if (logMissing)
+            {
+                gameLabel = T("⚠ 定位日志", "⚠ Locate Log");
+                gameColor = AccentAmber;
+            }
+            else if (logReadOnly)
+            {
+                gameLabel = T("⚠ 日志只读", "⚠ Log R/O");
+                gameColor = AccentAmber;
+            }
+            else if (needLogDiagnostic && _logWatcher.IsConfirmedActive)
+            {
+                gameLabel = T("● 已连日志", "● Log OK");
+                gameColor = AccentGreen;
+            }
+            else
+            {
+                gameLabel = T("● 游戏中", "● Running");
+                gameColor = AccentGreen;
+            }
+
+            if (_vibranceActive && !logMissing && !logReadOnly)
             {
                 gameLabel += " · " + _config.VibranceInGame + "%";
             }
-            Color gameColor = _valorantRunning ? AccentGreen : TextDim;
+            _gameStatusRect = new Rectangle(px + pw + S(8), py, Width - (px + pw + S(28)), ph);
             TextRenderer.DrawText(g, gameLabel, FontSmall,
-                new Rectangle(px + pw + S(8), py, Width - (px + pw + S(28)), ph),
+                _gameStatusRect,
                 gameColor, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool clickable = _valorantRunning && _config.AutoInGameSwitch && !IsSingle882Mode() &&
+                             (!_logWatcher.HasAnyCandidateLog || (!_logWatcher.IsConfirmedActive && _logWatcher.IsCandidateReadOnly));
+            Cursor = (clickable && _gameStatusRect.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.Left && _valorantRunning && _config.AutoInGameSwitch && !IsSingle882Mode() &&
+                (!_logWatcher.HasAnyCandidateLog || (!_logWatcher.IsConfirmedActive && _logWatcher.IsCandidateReadOnly)) &&
+                _gameStatusRect.Contains(e.Location))
+            {
+                OnLocateLogClicked();
+                return;
+            }
             if (e.Button == MouseButtons.Left && e.Y < S(44))
             {
                 ReleaseCapture();
                 SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
             }
             base.OnMouseDown(e);
+        }
+
+        private void OnLocateLogClicked()
+        {
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = T("选择无畏契约日志文件 (ShooterGame.log) 或配置文件 (GameUserSettings.ini)",
+                              "Select VALORANT ShooterGame.log or GameUserSettings.ini");
+                dlg.Filter = "VALORANT Log / Config|ShooterGame*.log;GameUserSettings.ini|All Files|*.*";
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                string picked = dlg.FileName;
+                // 若玩家此前误将 ShooterGame.log 设为只读导致游戏无法写入日志，自动清除该日志文件只读属性
+                if (Path.GetFileName(picked).StartsWith("ShooterGame", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var attrs = File.GetAttributes(picked);
+                        if ((attrs & FileAttributes.ReadOnly) != 0)
+                        {
+                            File.SetAttributes(picked, attrs & ~FileAttributes.ReadOnly);
+                        }
+                    }
+                    catch { }
+                }
+
+                RememberSavedDirHintFromIni(picked);
+                _logWatcher.AttachLatest(false, true);
+                if (_logWatcher.LastKnownState != GameFlowState.None)
+                {
+                    _currentFlow = _logWatcher.LastKnownState;
+                }
+                _lastLogActiveUi = _logWatcher.IsConfirmedActive;
+                _lastLogCandidateUi = _logWatcher.HasAnyCandidateLog;
+                if (Visible) Invalidate();
+
+                ShowToast(_logWatcher.HasAnyCandidateLog
+                    ? T("已挂接游戏日志，将自动检测大厅与对局", "Game log linked — match auto-switch active")
+                    : T("未在该目录发现 Logs\\ShooterGame.log", "No Logs\\ShooterGame.log found in selected path"),
+                    !_logWatcher.HasAnyCandidateLog);
+            }
         }
 
         protected override void SetVisibleCore(bool value)
@@ -2598,6 +2712,12 @@ namespace ValoStretchHelper
             }
 
             var transition = _logWatcher.PollTransition();
+            if (Visible && (_lastLogActiveUi != _logWatcher.IsConfirmedActive || _lastLogCandidateUi != _logWatcher.HasAnyCandidateLog))
+            {
+                _lastLogActiveUi = _logWatcher.IsConfirmedActive;
+                _lastLogCandidateUi = _logWatcher.HasAnyCandidateLog;
+                Invalidate();
+            }
             if (transition == GameFlowState.None) return;
 
             _currentFlow = transition;
@@ -2613,11 +2733,16 @@ namespace ValoStretchHelper
                 try { await Task.Delay(500, token); }
                 catch (TaskCanceledException) { return; }
 
-                if (_valorantRunning && _currentFlow == GameFlowState.InGame) SwitchToStretch();
+                if (_valorantRunning && _currentFlow == GameFlowState.InGame)
+                {
+                    _currentDisplay = DisplayManager.GetCurrentMode(GetActiveDisplayDevice());
+                    if (!IsAtMode(_config.StretchWidth, _config.StretchHeight)) SwitchToStretch();
+                }
             }
-            else if (transition == GameFlowState.MainMenu)
+            else if (transition == GameFlowState.MainMenu || transition == GameFlowState.Pregame)
             {
-                SwitchToBridge();
+                _currentDisplay = DisplayManager.GetCurrentMode(GetActiveDisplayDevice());
+                if (!IsAtMode(_config.BridgeWidth, _config.BridgeHeight)) SwitchToBridge();
             }
         }
 

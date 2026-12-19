@@ -475,7 +475,7 @@ namespace ValoStretchInstaller
                 g.FillPath(bb, bp);
                 g.DrawPath(bpen, bp);
             }
-            TextRenderer.DrawText(g, "SETUP v4.3", FontBadge, Rectangle.Round(badgeRect),
+            TextRenderer.DrawText(g, "SETUP v4.4", FontBadge, Rectangle.Round(badgeRect),
                 Color.FromArgb(147, 197, 253), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             string dispSummary = _maxMode != null
