@@ -1,4 +1,4 @@
-# ValoStretch v4.3 — Full Visual Setup Guide (English)
+# ValoStretch v4.4 — Full Visual Setup Guide (English)
 
 > If you play VALORANT (Global / Riot Client or CN WeGame) on true stretched 4:3 / 5:4 (e.g. `1280×960`, `1440×1080`, `1920×1440`), this guide walks you through a **one-time 5-minute setup** so you never have to manually toggle back to `1280×882` / `1568×1080` between matches again.
 
@@ -18,7 +18,7 @@
 
 ## 1. Download & Install
 
-1. Download `ValoStretch_v4.3.zip` from the **[Latest Release](https://github.com/d3m0nz0317-sudo/ValoStretch/releases/latest)**.
+1. Download `ValoStretch_v4.4.zip` from the **[Latest Release](https://github.com/d3m0nz0317-sudo/ValoStretch/releases/latest)**.
 2. **Extract the entire zip** to a normal folder first, then run `ValoStretchSetup.exe`.
    - If Windows SmartScreen pops up ("Windows protected your PC"), click **More info → Run anyway** (standard for unsigned open-source indie tools; you can also inspect every line under `src/` and compile locally via `src/build.ps1`).
 3. Use the graphical setup wizard (switch EN / 中文 at the top right):
@@ -118,14 +118,17 @@ Once configured, you don't have to touch the app at all:
 
 ---
 
-## 6. Laptop + External Monitor Checklist
+## 6. External Monitor & Lobby / In-Match Detection Checklist
 
-If you previously experienced match transitions not triggering on a laptop with an external display (forcing manual `F9`), **v4.3 directly fixes the root causes**. If anything still seems off, verify these 4 quick points:
+If you previously experienced lobby or match transitions not triggering (forcing manual `F9`), **v4.4 resolves the remaining edge cases** and gives you instant visual diagnostics:
 
-1. **Confirm `More ▾ → Match Auto` is ON** and you are using a **2-step preset** (single-step mode switches once on launch and doesn't need an in-match switch).
-2. **Keep `Screen` on `Auto (Follow Game)`**: v4.3 reads the largest visible VALORANT render window via read-only Win32 `MonitorFromWindow` and switches that exact display, while remembering that display's own max native resolution for restore (even when mixing a 2.5K laptop screen with a 1080p high-Hz external monitor).
-3. **Make sure custom resolutions exist on the external monitor itself**: In NVIDIA Control Panel, custom resolutions are per-display — adding `1280×960` on the laptop panel does not add it to the external display.
-4. **Custom install folders**: v4.3 uses a 5-layer discovery engine (Riot YAML metadata, Windows uninstall registry, `%LocalAppData%`, WeGame paths) plus kernel `CreateFileW` + `GetFileSizeEx` + `GetFileTime` to bypass laptop SSD/NTFS metadata cache lag. If your install path is completely custom, clicking **Lock Config / Locate INI** once permanently links both the config and `ShooterGame.log`.
+1. **Check the top-right status indicator inside ValoStretch while VALORANT is running**:
+   - Green **`● Lobby` / `● Agent` / `● In-Game` / `● Log OK`**: Log tracking is active. If switching still doesn't happen, verify **More ▾ → Match Auto** is ON and the target resolution exists on your active gaming display.
+   - Amber **`⚠ Locate Log`**: Your game is in a very unusual folder — **click the amber text directly** and select `ShooterGame.log` or `GameUserSettings.ini` once to link it permanently.
+   - Amber **`⚠ Log R/O`**: Some FPS tweak guides tell players to mark `ShooterGame.log` or the `Logs` folder Read-Only (or add `-nolog`), which prevents VALORANT from writing match states! **Click `⚠ Log R/O`** and pick the log file — ValoStretch clears the Read-Only attribute automatically.
+2. **Keep `Screen` on `Auto (Follow Game)`** on multi-monitor / laptop setups so ValoStretch tracks the largest visible VALORANT render window and restores that monitor's own native max Hz/resolution.
+3. **Ensure custom resolutions exist on the external display itself** in NVIDIA/AMD settings (custom modes are per-display).
+4. **Dual-client & `ShooterGame_2.log` support**: v4.4 tracks live kernel file-size growth across all non-backup `ShooterGame*.log` candidates (including `ShooterGame_2.log` and dual Riot/WeGame installs) via an 8-layer zero-`OpenProcess` discovery engine (`MuiCache`, `AppCompat`, Firewall rules, Start Menu/Desktop shortcuts, Riot YAML, registry, and shallow drive scan).
 
 ---
 
