@@ -329,6 +329,7 @@ namespace ValoStretchInstaller
         private bool _busy;
 
         private DisplayModeInfo _maxMode;
+        private DisplayGpuInfo _gpuInfo;
         private readonly List<Tuple<HealthCheckTarget, ResolutionHealthInfo>> _healthItems =
             new List<Tuple<HealthCheckTarget, ResolutionHealthInfo>>();
 
@@ -391,6 +392,7 @@ namespace ValoStretchInstaller
             _detectedGameLnk = FindDesktopGameShortcut();
 
             _maxMode = DisplayManager.GetMaxPhysicalMode(null);
+            _gpuInfo = DisplayManager.GetDisplayGpuInfo(null);
             var targets = DisplayManager.GetHealthCheckTargets(null);
             int maxCount = Math.Min(6, targets.Count);
             for (int i = 0; i < maxCount; i++)
@@ -475,11 +477,16 @@ namespace ValoStretchInstaller
                 g.FillPath(bb, bp);
                 g.DrawPath(bpen, bp);
             }
-            TextRenderer.DrawText(g, "SETUP v4.4", FontBadge, Rectangle.Round(badgeRect),
+            TextRenderer.DrawText(g, "SETUP v4.5", FontBadge, Rectangle.Round(badgeRect),
                 Color.FromArgb(147, 197, 253), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
+            string gpuSuffix = (_gpuInfo != null && !string.IsNullOrEmpty(_gpuInfo.ActiveVendor))
+                ? (_gpuInfo.IsHybridGraphics
+                    ? (" · " + _gpuInfo.ActiveVendor + T("(混合)", "(Hybrid)"))
+                    : (" · " + _gpuInfo.ActiveVendor))
+                : "";
             string dispSummary = _maxMode != null
-                ? string.Format(T("当前显示器：{0}×{1} · 最高 {2}Hz", "Display: {0}×{1} · Max {2}Hz"), _maxMode.Width, _maxMode.Height, _maxMode.RefreshRate)
+                ? string.Format(T("当前显示器：{0}×{1} · {2}Hz{3}", "Display: {0}×{1} · {2}Hz{3}"), _maxMode.Width, _maxMode.Height, _maxMode.RefreshRate, gpuSuffix)
                 : T("无畏契约拉伸分辨率自动化工具", "Automated 4:3 Stretched Tool for VALORANT");
             TextRenderer.DrawText(g, dispSummary, FontSmall, new Rectangle(titleX, S(41), Width - titleX - S(52), S(18)),
                 TextSecondary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -724,7 +731,9 @@ namespace ValoStretchInstaller
                 g.DrawPath(pen, path);
             }
 
-            string tierName = (_maxMode != null && _maxMode.Height >= 2160) ? T("4K 屏推荐体检", "4K Display Health Check")
+            bool isUw = (_maxMode != null && DisplayManager.IsUltrawide(_maxMode.Width, _maxMode.Height));
+            string tierName = isUw ? T("带鱼屏推荐体检", "Ultrawide Health Check")
+                : (_maxMode != null && _maxMode.Height >= 2160) ? T("4K 屏推荐体检", "4K Display Health Check")
                 : (_maxMode != null && _maxMode.Height == 1600) ? T("2.5K 屏推荐体检", "2.5K Display Health Check")
                 : (_maxMode != null && _maxMode.Height >= 1440) ? T("2K 屏推荐体检", "2K Display Health Check")
                 : T("本机拉伸分辨率满刷体检", "Stretched Resolution Health Check");
@@ -847,6 +856,13 @@ namespace ValoStretchInstaller
                 {
                     string docSrc = Path.Combine(_pkgDir, docName);
                     if (File.Exists(docSrc)) File.Copy(docSrc, Path.Combine(_installDir, docName), true);
+                }
+
+                // 若解压包内附带离线交互式网页教程，轻量记住路径供软件按本机硬件画像直达（不拷贝冗余图片，保持安装目录 <200KB）
+                string pkgGuide = Path.Combine(_pkgDir, "使用教程（双击打开）.html");
+                if (File.Exists(pkgGuide))
+                {
+                    TrySaveGuidePathHint(Path.Combine(_installDir, "settings.ini"), pkgGuide);
                 }
 
                 UpdateProgress(72, T("正在创建快捷方式与游戏联动...", "Creating shortcuts & launcher binding..."));
@@ -993,7 +1009,8 @@ namespace ValoStretchInstaller
         {
             "I18n.cs", "Program.cs", "AppConfig.cs", "DisplayManager.cs", "VibranceManager.cs",
             "ProcessWatcher.cs", "GameLogWatcher.cs", "HotkeyManager.cs",
-            "MonitorDeviceHelper.cs", "ValorantConfigHelper.cs", "LauncherBinder.cs", "MainForm.cs"
+            "MonitorDeviceHelper.cs", "ValorantConfigHelper.cs", "LauncherBinder.cs",
+            "SetupCheckForm.cs", "MainForm.cs"
         };
 
         private static bool HasCompleteSource(string srcDir)
@@ -1028,6 +1045,29 @@ namespace ValoStretchInstaller
                 return code == 0 && File.Exists(outExe);
             }
             catch { return false; }
+        }
+
+        private static void TrySaveGuidePathHint(string iniPath, string guideHtmlPath)
+        {
+            try
+            {
+                if (!File.Exists(iniPath)) return;
+                string[] lines = File.ReadAllLines(iniPath, Encoding.UTF8);
+                var list = new List<string>(lines.Length + 1);
+                bool replaced = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].TrimStart().StartsWith("GuideHtmlPath=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        list.Add("GuideHtmlPath=" + guideHtmlPath);
+                        replaced = true;
+                    }
+                    else list.Add(lines[i]);
+                }
+                if (!replaced) list.Add("GuideHtmlPath=" + guideHtmlPath);
+                File.WriteAllLines(iniPath, list.ToArray(), new UTF8Encoding(false));
+            }
+            catch { }
         }
 
         private static void TryUnblockFile(string path)

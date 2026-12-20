@@ -13,6 +13,7 @@ namespace ValoStretchHelper
         public bool IsPrimary { get; set; }
         public int Width { get; set; }
         public int Height { get; set; }
+        public string AdapterVendor { get; set; }
 
         public string DisplayLabel
         {
@@ -21,9 +22,18 @@ namespace ValoStretchHelper
                 string tag = IsPrimary
                     ? I18n.T("主屏", "Primary")
                     : (I18n.T("副屏", "Display ") + Index);
-                return string.Format("{0} · {1}×{2}", tag, Width, Height);
+                string gpu = string.IsNullOrEmpty(AdapterVendor) ? "" : (" · " + AdapterVendor);
+                return string.Format("{0} · {1}×{2}{3}", tag, Width, Height, gpu);
             }
         }
+    }
+
+    public class DisplayGpuInfo
+    {
+        public string ActiveAdapterName { get; set; }
+        public string ActiveVendor { get; set; } // "NVIDIA", "AMD", "Intel", ""
+        public bool IsHybridGraphics { get; set; }
+        public string HybridSummary { get; set; }
     }
 
     public class DisplayModeInfo
@@ -130,7 +140,10 @@ namespace ValoStretchHelper
     public static class DisplayManager
     {
         private const int ENUM_CURRENT_SETTINGS = -1;
+        private const int ENUM_REGISTRY_SETTINGS = -2;
         private const int EDS_RAWMODE = 0x00000002;
+        private const int DISPLAY_DEVICE_ACTIVE = 0x00000001;
+        private const int DISPLAY_DEVICE_PRIMARY_DEVICE = 0x00000004;
 
         private const int DM_BITSPERPEL = 0x00040000;
         private const int DM_PELSWIDTH = 0x00080000;
@@ -140,6 +153,7 @@ namespace ValoStretchHelper
 
         private const int DMDFO_DEFAULT = 0;
         private const int DMDFO_STRETCH = 1;
+        private const int DMDFO_CENTER = 2;
 
         private const int CDS_DYNAMIC = 0;
         private const int DISP_CHANGE_SUCCESSFUL = 0;
@@ -187,7 +201,26 @@ namespace ValoStretchHelper
             public int dmPanningHeight;
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DISPLAY_DEVICE
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string DeviceKey;
+        }
+
         private static readonly short DevModeSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplayDevices(
+            string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern bool EnumDisplaySettingsEx(
@@ -202,8 +235,111 @@ namespace ValoStretchHelper
             return string.IsNullOrWhiteSpace(deviceName) ? null : deviceName.Trim();
         }
 
+        private static string ClassifyGpuVendor(string adapterName)
+        {
+            if (string.IsNullOrEmpty(adapterName)) return "";
+            if (adapterName.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("GeForce", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("GTX", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "NVIDIA";
+            if (adapterName.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("ATI ", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "AMD";
+            if (adapterName.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("Iris", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                adapterName.IndexOf("UHD", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Intel";
+            return "";
+        }
+
         /// <summary>
-        /// 获取当前连接的所有物理显示输出（主屏排第一），供多屏电脑精准选择目标游戏屏。
+        /// 纯只读检测指定显示器实际负责输出与缩放的显卡厂商，以及是否处于混合双显卡环境（如 AMD/Intel 核显输出 + NVIDIA 独显渲染）。
+        /// </summary>
+        public static DisplayGpuInfo GetDisplayGpuInfo(string deviceName = null)
+        {
+            string target = NormalizeDeviceName(deviceName);
+            var info = new DisplayGpuInfo { ActiveAdapterName = "", ActiveVendor = "", HybridSummary = "" };
+            bool seenNv = false, seenAmd = false, seenIntel = false;
+
+            try
+            {
+                var dd = new DISPLAY_DEVICE();
+                dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                for (uint i = 0; EnumDisplayDevices(null, i, ref dd, 0); i++)
+                {
+                    string v = ClassifyGpuVendor(dd.DeviceString);
+                    if (v == "NVIDIA") seenNv = true;
+                    else if (v == "AMD") seenAmd = true;
+                    else if (v == "Intel") seenIntel = true;
+
+                    bool isTarget = target != null
+                        ? string.Equals(dd.DeviceName, target, StringComparison.OrdinalIgnoreCase)
+                        : ((dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) != 0);
+
+                    if (isTarget && string.IsNullOrEmpty(info.ActiveAdapterName))
+                    {
+                        info.ActiveAdapterName = dd.DeviceString ?? "";
+                        info.ActiveVendor = v;
+                    }
+                    dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                }
+
+                // 若单靠主设备位没匹配到，取第一个活跃显示适配器
+                if (string.IsNullOrEmpty(info.ActiveVendor))
+                {
+                    dd = new DISPLAY_DEVICE();
+                    dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                    for (uint i = 0; EnumDisplayDevices(null, i, ref dd, 0); i++)
+                    {
+                        if ((dd.StateFlags & DISPLAY_DEVICE_ACTIVE) != 0)
+                        {
+                            info.ActiveAdapterName = dd.DeviceString ?? "";
+                            info.ActiveVendor = ClassifyGpuVendor(dd.DeviceString);
+                            break;
+                        }
+                        dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                    }
+                }
+
+                // 兼容混合显卡（NVIDIA 独显作为无直连输出的渲染卡时，也可通过系统目录 nvapi64.dll 识别）
+                if (!seenNv && (seenAmd || seenIntel))
+                {
+                    string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                    if (System.IO.File.Exists(System.IO.Path.Combine(sysDir, "nvapi64.dll"))) seenNv = true;
+                }
+
+                int vendorCount = (seenNv ? 1 : 0) + (seenAmd ? 1 : 0) + (seenIntel ? 1 : 0);
+                info.IsHybridGraphics = (vendorCount >= 2);
+                if (info.IsHybridGraphics && !string.IsNullOrEmpty(info.ActiveVendor))
+                {
+                    if (info.ActiveVendor == "AMD" && seenNv)
+                        info.HybridSummary = I18n.T("AMD 核显输出 + NVIDIA 独显", "AMD iGPU Output + NVIDIA dGPU");
+                    else if (info.ActiveVendor == "Intel" && seenNv)
+                        info.HybridSummary = I18n.T("Intel 核显输出 + NVIDIA 独显", "Intel iGPU Output + NVIDIA dGPU");
+                    else if (info.ActiveVendor == "Intel" && seenAmd)
+                        info.HybridSummary = I18n.T("Intel 核显输出 + AMD 独显", "Intel iGPU Output + AMD dGPU");
+                    else
+                        info.HybridSummary = info.ActiveVendor + I18n.T(" 输出 (混合显卡)", " Output (Hybrid)");
+                }
+                else
+                {
+                    info.HybridSummary = info.ActiveVendor;
+                }
+            }
+            catch { }
+            return info;
+        }
+
+        public static bool IsUltrawide(int width, int height)
+        {
+            return height > 0 && ((double)width / height) >= 2.15;
+        }
+
+        /// <summary>
+        /// 获取当前连接的所有物理显示输出（主屏排第一），供多屏/混合显卡电脑精准选择目标游戏屏。
         /// </summary>
         public static List<DisplayTargetInfo> GetAllDisplays()
         {
@@ -218,13 +354,15 @@ namespace ValoStretchHelper
                     var cur = GetCurrentMode(s.DeviceName);
                     int w = cur != null ? cur.Width : s.Bounds.Width;
                     int h = cur != null ? cur.Height : s.Bounds.Height;
+                    var gpu = GetDisplayGpuInfo(s.DeviceName);
                     list.Add(new DisplayTargetInfo
                     {
                         DeviceName = s.DeviceName,
                         IsPrimary = s.Primary,
                         Index = s.Primary ? 0 : subIdx++,
                         Width = w,
-                        Height = h
+                        Height = h,
+                        AdapterVendor = gpu.ActiveVendor
                     });
                 }
                 list.Sort((a, b) => b.IsPrimary.CompareTo(a.IsPrimary));
@@ -437,11 +575,14 @@ namespace ValoStretchHelper
                 };
             }
 
-            // 1. 构造理想黄金配对候选表（同高或同宽，最小像素变动 = 切换最快）
+            // 1. 构造理想黄金配对候选表（同高或同宽，最小像素变动 = 切换最快；兼容带鱼屏原生 16:9 / 16:10 满刷回退）
+            var maxPhys = GetMaxPhysicalMode(deviceName);
+            bool ultrawide = maxPhys != null && IsUltrawide(maxPhys.Width, maxPhys.Height);
             var idealCandidates = new List<Tuple<int, int>>();
             if (targetH == 1080)
             {
                 idealCandidates.Add(Tuple.Create(1568, 1080));
+                if (ultrawide) idealCandidates.Add(Tuple.Create(1920, 1080));
                 idealCandidates.Add(Tuple.Create(1280, 882));
             }
             else if (targetW == 1280)
@@ -453,6 +594,7 @@ namespace ValoStretchHelper
             {
                 idealCandidates.Add(Tuple.Create(2096, 1440));
                 idealCandidates.Add(Tuple.Create(2092, 1440));
+                if (ultrawide) idealCandidates.Add(Tuple.Create(2560, 1440));
                 idealCandidates.Add(Tuple.Create(1568, 1080));
                 idealCandidates.Add(Tuple.Create(1280, 882));
             }
@@ -460,6 +602,7 @@ namespace ValoStretchHelper
             {
                 idealCandidates.Add(Tuple.Create(2324, 1600));
                 idealCandidates.Add(Tuple.Create(2328, 1600));
+                if (ultrawide) idealCandidates.Add(Tuple.Create(2560, 1600));
                 idealCandidates.Add(Tuple.Create(2096, 1440));
                 idealCandidates.Add(Tuple.Create(1568, 1080));
             }
@@ -471,7 +614,6 @@ namespace ValoStretchHelper
             }
             else
             {
-                // 通用同高计算（对齐偶数像素，比例 >= 1.452）
                 int idealW = ((int)Math.Ceiling(targetH * 1.452 / 2.0)) * 2;
                 idealCandidates.Add(Tuple.Create(idealW, targetH));
                 idealCandidates.Add(Tuple.Create(1280, 882));
@@ -584,12 +726,44 @@ namespace ValoStretchHelper
         }
 
         /// <summary>
-        /// 获取指定屏幕的最高物理分辨率与最高刷新率（零 LINQ，单次枚举）。
+        /// 读取 Windows 注册表中保存的默认原生桌面模式，用于辅助避开 AMD VSR / NVIDIA DSR 虚拟超分辨率干扰。
+        /// </summary>
+        public static DisplayModeInfo GetRegistryDefaultMode(string deviceName = null)
+        {
+            deviceName = NormalizeDeviceName(deviceName);
+            DEVMODE dm = new DEVMODE();
+            dm.dmSize = DevModeSize;
+            if (!EnumDisplaySettingsEx(deviceName, ENUM_REGISTRY_SETTINGS, ref dm, 0))
+            {
+                return null;
+            }
+            if (dm.dmPelsWidth <= 0 || dm.dmPelsHeight <= 0) return null;
+            return new DisplayModeInfo
+            {
+                Width = dm.dmPelsWidth,
+                Height = dm.dmPelsHeight,
+                RefreshRate = dm.dmDisplayFrequency,
+                FixedOutput = dm.dmDisplayFixedOutput,
+                BitsPerPel = dm.dmBitsPerPel
+            };
+        }
+
+        /// <summary>
+        /// 获取指定屏幕的最高物理分辨率与最高刷新率（零 LINQ；若开启了 VSR/DSR 虚拟超分则优先尊重非拉伸原生桌面上限，防恢复越界裁切）。
         /// </summary>
         public static DisplayModeInfo GetMaxPhysicalMode(string deviceName = null)
         {
             var all = GetDistinctResolutions(deviceName);
             if (all.Count == 0) return GetCurrentMode(deviceName);
+
+            var reg = GetRegistryDefaultMode(deviceName);
+            // 若注册表原生桌面是标准的宽屏/带鱼屏分辨率（>= 16:10 且 >= 1280），则以同频/物理上限防 VSR/DSR 虚拟 4K 越界
+            if (reg != null && reg.Width >= 1280 && reg.Height >= 720 && ((double)reg.Width / reg.Height) >= 1.55)
+            {
+                var regMatch = FindModeInList(all, reg.Width, reg.Height);
+                if (regMatch != null) return regMatch;
+                return reg;
+            }
 
             DisplayModeInfo best = all[0];
             long bestArea = (long)best.Width * best.Height;
@@ -606,29 +780,23 @@ namespace ValoStretchHelper
         }
 
         /// <summary>
-        /// 全屏幕档位快速拉伸方案引擎：自动识别 1080P / 2K(1440p) / 2.5K 16:10(1600p) / 4K(2160p) / 经典屏，
-        /// 统一供主界面「快速方案」、设置面板「快速方案」、托盘右键菜单共享，零重复逻辑、按需调用。
+        /// 全屏幕档位快速拉伸方案引擎：自动识别 21:9/32:9 带鱼屏、1080P、2K(1440p)、2.5K 16:10(1600p)、4K(2160p) 与经典屏。
         /// </summary>
         public static List<QuickPresetInfo> GetQuickPresets(string deviceName = null)
         {
             deviceName = NormalizeDeviceName(deviceName);
             var modes = GetDistinctResolutions(deviceName);
+            var phys = GetMaxPhysicalMode(deviceName);
             int maxHz = 0;
-            int maxPhysW = 1920;
-            int maxPhysH = 1080;
-            long maxArea = 0;
+            int maxPhysW = phys != null ? phys.Width : 1920;
+            int maxPhysH = phys != null ? phys.Height : 1080;
 
             for (int i = 0; i < modes.Count; i++)
             {
                 if (modes[i].RefreshRate > maxHz) maxHz = modes[i].RefreshRate;
-                long area = (long)modes[i].Width * modes[i].Height;
-                if (area > maxArea)
-                {
-                    maxArea = area;
-                    maxPhysW = modes[i].Width;
-                    maxPhysH = modes[i].Height;
-                }
             }
+
+            bool ultrawide = IsUltrawide(maxPhysW, maxPhysH);
 
             // 兼容 2K 常见的 2096x1440 / 2092x1440 以及 2.5K 16:10 的 2324x1600 / 2328x1600
             int bridge2kW = (FindModeInList(modes, 2096, 1440) != null || FindModeInList(modes, 2092, 1440) == null) ? 2096 : 2092;
@@ -636,10 +804,36 @@ namespace ValoStretchHelper
 
             var list = new List<QuickPresetInfo>();
 
+            // 带鱼屏专属档位（21:9 / 32:9：3440×1440、5120×1440、3840×1600、2560×1080、3840×1080）
+            if (ultrawide)
+            {
+                string uwTag = I18n.T("带鱼", "UW");
+                if (maxPhysH == 1600)
+                {
+                    AddPreset(list, modes, maxHz, 2560, 1600, 2560, 1600, uwTag, I18n.T("16:10 铺满 · 免二段", "16:10 Full · 1-Step"), true);
+                    int uw1600Bridge = FindModeInList(modes, bridge1600W, 1600) != null ? bridge1600W : (FindModeInList(modes, 2560, 1600) != null ? 2560 : bridge1600W);
+                    AddPreset(list, modes, maxHz, uw1600Bridge, 1600, 2132, 1600, uwTag, I18n.T("4:3 铺满带鱼", "4:3 Ultrawide"), true);
+                }
+                else if (maxPhysH == 1440)
+                {
+                    AddPreset(list, modes, maxHz, 2560, 1440, 2560, 1440, uwTag, I18n.T("16:9 铺满 · 免二段", "16:9 Full · 1-Step"), true);
+                    int uw1440Bridge = FindModeInList(modes, bridge2kW, 1440) != null ? bridge2kW : (FindModeInList(modes, 2560, 1440) != null ? 2560 : bridge2kW);
+                    AddPreset(list, modes, maxHz, uw1440Bridge, 1440, 1920, 1440, uwTag, I18n.T("4:3 铺满带鱼", "4:3 Ultrawide"), true);
+                    AddPreset(list, modes, maxHz, uw1440Bridge, 1440, 1800, 1440, uwTag, I18n.T("5:4 极宽", "5:4 Ultra"), true);
+                }
+                else if (maxPhysH == 1080)
+                {
+                    AddPreset(list, modes, maxHz, 1920, 1080, 1920, 1080, uwTag, I18n.T("16:9 铺满 · 免二段", "16:9 Full · 1-Step"), true);
+                    int uw1080Bridge = FindModeInList(modes, 1568, 1080) != null ? 1568 : (FindModeInList(modes, 1920, 1080) != null ? 1920 : 1568);
+                    AddPreset(list, modes, maxHz, uw1080Bridge, 1080, 1440, 1080, uwTag, I18n.T("4:3 铺满带鱼", "4:3 Ultrawide"), true);
+                    AddPreset(list, modes, maxHz, uw1080Bridge, 1080, 1350, 1080, uwTag, I18n.T("5:4 极宽", "5:4 Ultra"), true);
+                }
+            }
+
             // 4K 档 (3840x2160)
             if (maxPhysH >= 2160)
             {
-                bool match4k = (maxPhysH >= 2160);
+                bool match4k = (!ultrawide && maxPhysH >= 2160);
                 AddPreset(list, modes, maxHz, 3136, 2160, 2880, 2160, "4K", I18n.T("4:3 超清", "4:3 UHD"), match4k);
                 AddPreset(list, modes, maxHz, 3136, 2160, 3136, 2160, "4K", I18n.T("免二段", "1-Step"), match4k);
             }
@@ -647,7 +841,7 @@ namespace ValoStretchHelper
             // 2.5K 16:10 笔记本档 (2560x1600)
             if (maxPhysH == 1600 || (maxPhysW >= 2560 && maxPhysH >= 1600 && maxPhysH < 2160))
             {
-                bool match1600 = (maxPhysH == 1600);
+                bool match1600 = (!ultrawide && maxPhysH == 1600);
                 AddPreset(list, modes, maxHz, bridge1600W, 1600, 2132, 1600, "2.5K", I18n.T("4:3 满高", "4:3 16:10"), match1600);
                 AddPreset(list, modes, maxHz, bridge1600W, 1600, bridge1600W, 1600, "2.5K", I18n.T("免二段", "1-Step"), match1600);
             }
@@ -655,7 +849,7 @@ namespace ValoStretchHelper
             // 2K 档 (2560x1440 及以上)
             if (maxPhysH >= 1440)
             {
-                bool match2k = (maxPhysH == 1440);
+                bool match2k = (!ultrawide && maxPhysH == 1440);
                 AddPreset(list, modes, maxHz, bridge2kW, 1440, 1920, 1440, "2K", I18n.T("4:3 高清", "4:3 QHD"), match2k);
                 AddPreset(list, modes, maxHz, bridge2kW, 1440, 1800, 1440, "2K", I18n.T("5:4 更宽", "5:4 Wide"), match2k);
                 AddPreset(list, modes, maxHz, bridge2kW, 1440, bridge2kW, 1440, "2K", I18n.T("免二段", "1-Step"), match2k);
@@ -664,14 +858,14 @@ namespace ValoStretchHelper
             // 1080P 档 (1920x1080 及以上)
             if (maxPhysH >= 1080)
             {
-                bool match1080 = (maxPhysH == 1080);
+                bool match1080 = (!ultrawide && maxPhysH == 1080);
                 AddPreset(list, modes, maxHz, 1568, 1080, 1440, 1080, "1080P", I18n.T("4:3 高清", "4:3 FHD"), match1080);
                 AddPreset(list, modes, maxHz, 1568, 1080, 1350, 1080, "1080P", I18n.T("5:4 更宽", "5:4 Wide"), match1080);
                 AddPreset(list, modes, maxHz, 1568, 1080, 1568, 1080, "1080P", I18n.T("免二段", "1-Step"), match1080);
             }
 
             // 经典通用档（所有显示器通用）
-            bool matchClassic = (maxPhysH <= 1080);
+            bool matchClassic = (!ultrawide && maxPhysH <= 1080);
             string classicTag = I18n.T("经典", "Classic");
             AddPreset(list, modes, maxHz, 1280, 882, 1280, 960, classicTag, I18n.T("4:3 经典", "4:3 Classic"), matchClassic);
             AddPreset(list, modes, maxHz, 1280, 882, 1280, 1024, classicTag, I18n.T("5:4 经典", "5:4 Classic"), false);
@@ -708,20 +902,41 @@ namespace ValoStretchHelper
         }
 
         /// <summary>
-        /// 按本机实际显示器档位（1080P / 2K / 2.5K / 4K）返回供安装器体检的核心拉伸分辨率列表。
+        /// 按本机实际显示器档位（带鱼屏 21:9/32:9 / 1080P / 2K / 2.5K / 4K）返回供安装器体检的核心拉伸分辨率列表。
         /// </summary>
         public static List<HealthCheckTarget> GetHealthCheckTargets(string deviceName = null)
         {
             var maxMode = GetMaxPhysicalMode(deviceName);
+            int w = maxMode != null ? maxMode.Width : 1920;
             int h = maxMode != null ? maxMode.Height : 1080;
+            bool ultrawide = IsUltrawide(w, h);
             var targets = new List<HealthCheckTarget>();
+
+            if (ultrawide)
+            {
+                if (h == 1600)
+                {
+                    targets.Add(new HealthCheckTarget { Width = 2560, Height = 1600, RoleTag = "带鱼 16:10", IsBridge = true });
+                    targets.Add(new HealthCheckTarget { Width = 2132, Height = 1600, RoleTag = "带鱼 4:3", IsBridge = false });
+                }
+                else if (h == 1440)
+                {
+                    targets.Add(new HealthCheckTarget { Width = 2560, Height = 1440, RoleTag = "带鱼 16:9", IsBridge = true });
+                    targets.Add(new HealthCheckTarget { Width = 1920, Height = 1440, RoleTag = "带鱼 4:3", IsBridge = false });
+                }
+                else if (h == 1080)
+                {
+                    targets.Add(new HealthCheckTarget { Width = 1920, Height = 1080, RoleTag = "带鱼 16:9", IsBridge = true });
+                    targets.Add(new HealthCheckTarget { Width = 1440, Height = 1080, RoleTag = "带鱼 4:3", IsBridge = false });
+                }
+            }
 
             if (h >= 2160)
             {
                 targets.Add(new HealthCheckTarget { Width = 3136, Height = 2160, RoleTag = "4K 引导", IsBridge = true });
                 targets.Add(new HealthCheckTarget { Width = 2880, Height = 2160, RoleTag = "4K 4:3 目标", IsBridge = false });
             }
-            if (h == 1600)
+            if (h == 1600 && !ultrawide)
             {
                 targets.Add(new HealthCheckTarget { Width = 2324, Height = 1600, RoleTag = "2.5K 引导", IsBridge = true });
                 targets.Add(new HealthCheckTarget { Width = 2132, Height = 1600, RoleTag = "2.5K 4:3 目标", IsBridge = false });
@@ -769,7 +984,18 @@ namespace ValoStretchHelper
                 if (dm.dmPelsWidth != width || dm.dmPelsHeight != height) continue;
 
                 bool isExactHz = (preferredHz > 0 && dm.dmDisplayFrequency == preferredHz);
-                int fixedScore = (dm.dmDisplayFixedOutput == DMDFO_DEFAULT) ? 2 : (dm.dmDisplayFixedOutput == DMDFO_STRETCH ? 1 : 0);
+                int fixedScore;
+                if (preferStretch)
+                {
+                    // 核显（Intel UHD/Iris/Arc 与 AMD 核显）及混合显卡必须优先选用 DMDFO_STRETCH (1)，防止默认居中/缩在角落！
+                    fixedScore = (dm.dmDisplayFixedOutput == DMDFO_STRETCH) ? 3
+                        : (dm.dmDisplayFixedOutput == DMDFO_DEFAULT ? 1 : 0);
+                }
+                else
+                {
+                    fixedScore = (dm.dmDisplayFixedOutput == DMDFO_DEFAULT) ? 3
+                        : (dm.dmDisplayFixedOutput == DMDFO_STRETCH ? 1 : 0);
+                }
                 int score = dm.dmDisplayFrequency * 10 + fixedScore;
 
                 if (!hasBest ||
@@ -812,7 +1038,9 @@ namespace ValoStretchHelper
             }
 
             var cur = GetCurrentMode(deviceName);
+            bool fixedOutputNeedsStretch = preferStretch && cur != null && cur.FixedOutput == DMDFO_CENTER;
             if (cur != null &&
+                !fixedOutputNeedsStretch &&
                 cur.Width == bestDm.dmPelsWidth &&
                 cur.Height == bestDm.dmPelsHeight &&
                 cur.RefreshRate == bestDm.dmDisplayFrequency)
@@ -832,6 +1060,17 @@ namespace ValoStretchHelper
 
             bestDm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_BITSPERPEL;
             if (bestDm.dmBitsPerPel == 0) bestDm.dmBitsPerPel = 32;
+            // 对 Intel/AMD 核显与混合显卡，拉伸切换时主动携带 DMDFO_STRETCH 强制铺满屏幕（驱动不支持时 TryApplyDevMode 会自动剥离回退）
+            if (preferStretch)
+            {
+                bestDm.dmFields |= DM_DISPLAYFIXEDOUTPUT;
+                bestDm.dmDisplayFixedOutput = DMDFO_STRETCH;
+            }
+            else if (bestDm.dmDisplayFixedOutput != DMDFO_DEFAULT)
+            {
+                bestDm.dmFields |= DM_DISPLAYFIXEDOUTPUT;
+                bestDm.dmDisplayFixedOutput = DMDFO_DEFAULT;
+            }
 
             int code = TryApplyDevMode(deviceName, ref bestDm);
             if (code != DISP_CHANGE_SUCCESSFUL)

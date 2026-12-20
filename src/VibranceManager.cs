@@ -124,10 +124,11 @@ namespace ValoStretchHelper
             public int OSDisplayIndex;
         }
 
-        // ==================== 懒加载缓存状态 ====================
+        // ==================== 懒加载缓存状态（支持 A+N / I+N 混合双显卡逐屏路由） ====================
 
         private static bool _probed;
-        private static VibranceBackend _backend = VibranceBackend.None;
+        private static bool _nvReady;
+        private static bool _adlReady;
 
         private static NvEnumDisplayHandleDelegate _nvEnumDisp;
         private static NvGetDisplayNameDelegate _nvGetDispName;
@@ -140,24 +141,14 @@ namespace ValoStretchHelper
         private static AdlAdapterInfoGetDelegate _adlAdapterInfoGet;
         private static AdlDisplayColorGetDelegate _adlColorGet;
         private static AdlDisplayColorSetDelegate _adlColorSet;
-        private static bool _adlInitialized;
 
         private static void EnsureBackendInitialized()
         {
             if (_probed) return;
             _probed = true;
-
-            if (TryInitNvidia())
-            {
-                _backend = VibranceBackend.Nvidia;
-                return;
-            }
-            if (TryInitAmd())
-            {
-                _backend = VibranceBackend.Amd;
-                return;
-            }
-            _backend = VibranceBackend.None;
+            // 混合显卡（例如 AMD 核显输出内屏 + NVIDIA 独显直连外接屏）下同时懒探测两套官方驱动，按实际屏幕归属动态路由！
+            _nvReady = TryInitNvidia();
+            _adlReady = TryInitAmd();
         }
 
         private static bool TryInitNvidia()
@@ -221,7 +212,6 @@ namespace ValoStretchHelper
                 _adlColorSet = (AdlDisplayColorSetDelegate)Marshal.GetDelegateForFunctionPointer(pSet, typeof(AdlDisplayColorSetDelegate));
 
                 if (_adlCreate(_adlMalloc, 1) != ADL_OK) return false;
-                _adlInitialized = true;
                 return true;
             }
             catch
@@ -244,103 +234,148 @@ namespace ValoStretchHelper
         }
 
         /// <summary>
-        /// 探测当前显示设备是否支持驱动级数字振动 / 饱和度调节，并读出当前值。
+        /// 按目标显示器实际归属显卡（兼容 AMD 核显输出 + NVIDIA 独显渲染的混合本）探测数字振动 / 饱和度能力。
         /// </summary>
         public static VibranceCapability Probe(string deviceName = null)
         {
             EnsureBackendInitialized();
+            string target = ResolveTargetDeviceName(deviceName);
+            var gpuInfo = DisplayManager.GetDisplayGpuInfo(target);
+            string activeVendor = gpuInfo != null ? gpuInfo.ActiveVendor : "";
+
             var cap = new VibranceCapability
             {
                 Supported = false,
-                Backend = _backend,
+                Backend = VibranceBackend.None,
                 CurrentPercent = 50,
                 DefaultPercent = 50,
-                VendorLabel = "未支持"
+                VendorLabel = string.IsNullOrEmpty(activeVendor) ? I18n.T("未支持", "N/A") : activeVendor
             };
 
-            string target = ResolveTargetDeviceName(deviceName);
-            if (_backend == VibranceBackend.Nvidia)
+            // 若当前屏幕由 AMD 核显/独显输出，优先精确走 AMD ADL（避免混合显卡下被未接屏的 NVIDIA 驱动抢占！）
+            bool preferAmd = string.Equals(activeVendor, "AMD", StringComparison.OrdinalIgnoreCase);
+            bool isIntel = string.Equals(activeVendor, "Intel", StringComparison.OrdinalIgnoreCase);
+
+            if (isIntel)
             {
-                IntPtr hDisp;
-                NV_DISPLAY_DVC_INFO_EX info;
-                if (TryGetNvidiaDisplayDvc(target, out hDisp, out info))
-                {
-                    cap.Supported = true;
-                    cap.VendorLabel = "NVIDIA";
-                    cap.CurrentPercent = ClampPercent(info.currentLevel);
-                    cap.DefaultPercent = ClampPercent(info.defaultLevel);
-                }
-            }
-            else if (_backend == VibranceBackend.Amd && _adlInitialized)
-            {
-                int adapterIdx;
-                if (TryFindAmdAdapterIndex(target, out adapterIdx))
-                {
-                    int cur, defVal, minVal, maxVal, step;
-                    if (_adlColorGet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, out cur, out defVal, out minVal, out maxVal, out step) == ADL_OK)
-                    {
-                        cap.Supported = true;
-                        cap.VendorLabel = "AMD";
-                        cap.CurrentPercent = AmdRawToPercent(cur, defVal, maxVal);
-                        cap.DefaultPercent = 50;
-                    }
-                }
+                cap.VendorLabel = "Intel";
+                return cap;
             }
 
+            if (preferAmd)
+            {
+                if (TryProbeAmd(target, true, cap)) return cap;
+                if (TryProbeNvidia(target, true, cap)) return cap;
+                if (TryProbeAmd(target, false, cap)) return cap;
+                return cap;
+            }
+
+            if (TryProbeNvidia(target, true, cap)) return cap;
+            if (TryProbeAmd(target, true, cap)) return cap;
+            if (TryProbeNvidia(target, false, cap)) return cap;
+            if (TryProbeAmd(target, false, cap)) return cap;
             return cap;
         }
 
+        private static bool TryProbeNvidia(string target, bool exactOnly, VibranceCapability cap)
+        {
+            if (!_nvReady) return false;
+            IntPtr hDisp;
+            NV_DISPLAY_DVC_INFO_EX info;
+            if (!TryGetNvidiaDisplayDvc(target, exactOnly, out hDisp, out info)) return false;
+            cap.Supported = true;
+            cap.Backend = VibranceBackend.Nvidia;
+            cap.VendorLabel = "NVIDIA";
+            cap.CurrentPercent = ClampPercent(info.currentLevel);
+            cap.DefaultPercent = ClampPercent(info.defaultLevel);
+            return true;
+        }
+
+        private static bool TryProbeAmd(string target, bool exactOnly, VibranceCapability cap)
+        {
+            if (!_adlReady) return false;
+            int adapterIdx;
+            if (!TryFindAmdAdapterIndex(target, exactOnly, out adapterIdx)) return false;
+            int cur, defVal, minVal, maxVal, step;
+            if (_adlColorGet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, out cur, out defVal, out minVal, out maxVal, out step) != ADL_OK)
+                return false;
+            cap.Supported = true;
+            cap.Backend = VibranceBackend.Amd;
+            cap.VendorLabel = "AMD";
+            cap.CurrentPercent = AmdRawToPercent(cur, defVal, maxVal);
+            cap.DefaultPercent = 50;
+            return true;
+        }
+
         /// <summary>
-        /// 设置指定显示器的数字振动/饱和度百分比（统一范围 50%~100%，其中 50% 为显卡标准默认色彩）。
+        /// 设置指定显示器的数字振动/饱和度百分比（统一范围 50%~100%，按实际输出显卡逐屏路由）。
         /// </summary>
         public static bool SetVibrancePercent(int percent, string deviceName = null)
         {
             EnsureBackendInitialized();
             percent = ClampPercent(percent);
             string target = ResolveTargetDeviceName(deviceName);
+            var gpuInfo = DisplayManager.GetDisplayGpuInfo(target);
+            string activeVendor = gpuInfo != null ? gpuInfo.ActiveVendor : "";
 
-            if (_backend == VibranceBackend.Nvidia)
+            if (string.Equals(activeVendor, "Intel", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            bool preferAmd = string.Equals(activeVendor, "AMD", StringComparison.OrdinalIgnoreCase);
+            if (preferAmd)
             {
-                IntPtr hDisp;
-                NV_DISPLAY_DVC_INFO_EX info;
-                if (!TryGetNvidiaDisplayDvc(target, out hDisp, out info)) return false;
-
-                int mapped = percent;
-                if (info.maxLevel != 100 || info.minLevel != 0)
-                {
-                    double ratio = (percent - 50) / 50.0;
-                    mapped = info.defaultLevel + (int)Math.Round(ratio * (info.maxLevel - info.defaultLevel));
-                }
-                if (mapped < info.minLevel) mapped = info.minLevel;
-                if (mapped > info.maxLevel) mapped = info.maxLevel;
-                if (info.currentLevel == mapped) return true;
-
-                info.currentLevel = mapped;
-                return _nvSetDvcEx(hDisp, 0, ref info) == 0;
+                if (TrySetAmdVibrance(percent, target, true)) return true;
+                if (TrySetNvidiaVibrance(percent, target, true)) return true;
+                return TrySetAmdVibrance(percent, target, false);
             }
 
-            if (_backend == VibranceBackend.Amd && _adlInitialized)
-            {
-                int adapterIdx;
-                if (!TryFindAmdAdapterIndex(target, out adapterIdx)) return false;
-
-                int cur, defVal, minVal, maxVal, step;
-                if (_adlColorGet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, out cur, out defVal, out minVal, out maxVal, out step) != ADL_OK)
-                    return false;
-
-                double ratio = (percent - 50) / 50.0;
-                int mapped = defVal + (int)Math.Round(ratio * (maxVal - defVal));
-                if (mapped < minVal) mapped = minVal;
-                if (mapped > maxVal) mapped = maxVal;
-                if (cur == mapped) return true;
-
-                return _adlColorSet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, mapped) == ADL_OK;
-            }
-
-            return false;
+            if (TrySetNvidiaVibrance(percent, target, true)) return true;
+            if (TrySetAmdVibrance(percent, target, true)) return true;
+            if (TrySetNvidiaVibrance(percent, target, false)) return true;
+            return TrySetAmdVibrance(percent, target, false);
         }
 
-        private static bool TryGetNvidiaDisplayDvc(string targetDeviceName, out IntPtr matchedHandle, out NV_DISPLAY_DVC_INFO_EX info)
+        private static bool TrySetNvidiaVibrance(int percent, string target, bool exactOnly)
+        {
+            if (!_nvReady) return false;
+            IntPtr hDisp;
+            NV_DISPLAY_DVC_INFO_EX info;
+            if (!TryGetNvidiaDisplayDvc(target, exactOnly, out hDisp, out info)) return false;
+
+            int mapped = percent;
+            if (info.maxLevel != 100 || info.minLevel != 0)
+            {
+                double ratio = (percent - 50) / 50.0;
+                mapped = info.defaultLevel + (int)Math.Round(ratio * (info.maxLevel - info.defaultLevel));
+            }
+            if (mapped < info.minLevel) mapped = info.minLevel;
+            if (mapped > info.maxLevel) mapped = info.maxLevel;
+            if (info.currentLevel == mapped) return true;
+
+            info.currentLevel = mapped;
+            return _nvSetDvcEx(hDisp, 0, ref info) == 0;
+        }
+
+        private static bool TrySetAmdVibrance(int percent, string target, bool exactOnly)
+        {
+            if (!_adlReady) return false;
+            int adapterIdx;
+            if (!TryFindAmdAdapterIndex(target, exactOnly, out adapterIdx)) return false;
+
+            int cur, defVal, minVal, maxVal, step;
+            if (_adlColorGet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, out cur, out defVal, out minVal, out maxVal, out step) != ADL_OK)
+                return false;
+
+            double ratio = (percent - 50) / 50.0;
+            int mapped = defVal + (int)Math.Round(ratio * (maxVal - defVal));
+            if (mapped < minVal) mapped = minVal;
+            if (mapped > maxVal) mapped = maxVal;
+            if (cur == mapped) return true;
+
+            return _adlColorSet(adapterIdx, 0, ADL_DISPLAY_COLOR_SATURATION, mapped) == ADL_OK;
+        }
+
+        private static bool TryGetNvidiaDisplayDvc(string targetDeviceName, bool exactOnly, out IntPtr matchedHandle, out NV_DISPLAY_DVC_INFO_EX info)
         {
             matchedHandle = IntPtr.Zero;
             info = new NV_DISPLAY_DVC_INFO_EX();
@@ -367,7 +402,7 @@ namespace ValoStretchHelper
                     }
                 }
 
-                if (matchedHandle == IntPtr.Zero) matchedHandle = firstHandle;
+                if (matchedHandle == IntPtr.Zero && !exactOnly) matchedHandle = firstHandle;
                 if (matchedHandle == IntPtr.Zero) return false;
 
                 info.version = (uint)(Marshal.SizeOf(typeof(NV_DISPLAY_DVC_INFO_EX)) | (1 << 16));
@@ -379,7 +414,7 @@ namespace ValoStretchHelper
             }
         }
 
-        private static bool TryFindAmdAdapterIndex(string targetDeviceName, out int adapterIndex)
+        private static bool TryFindAmdAdapterIndex(string targetDeviceName, bool exactOnly, out int adapterIndex)
         {
             adapterIndex = -1;
             int num = 0;
@@ -404,7 +439,7 @@ namespace ValoStretchHelper
                         return true;
                     }
                 }
-                if (fallbackIdx >= 0)
+                if (!exactOnly && fallbackIdx >= 0)
                 {
                     adapterIndex = fallbackIdx;
                     return true;

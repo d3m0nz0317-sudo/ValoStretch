@@ -30,6 +30,7 @@ $helperSources = @(
     (Join-Path $dir "MonitorDeviceHelper.cs"),
     (Join-Path $dir "ValorantConfigHelper.cs"),
     (Join-Path $dir "LauncherBinder.cs"),
+    (Join-Path $dir "SetupCheckForm.cs"),
     (Join-Path $dir "MainForm.cs")
 )
 

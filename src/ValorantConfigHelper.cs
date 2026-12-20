@@ -25,6 +25,13 @@ namespace ValoStretchHelper
                        string.Equals(ShouldLetterbox, "False", StringComparison.OrdinalIgnoreCase);
             }
         }
+
+        public bool MatchesBridgeResolution(int bridgeWidth, int bridgeHeight)
+        {
+            if (bridgeWidth <= 0 || bridgeHeight <= 0) return true;
+            return string.Equals(ResolutionX, bridgeWidth.ToString(), StringComparison.Ordinal) &&
+                   string.Equals(ResolutionY, bridgeHeight.ToString(), StringComparison.Ordinal);
+        }
     }
 
     /// <summary>
@@ -127,6 +134,7 @@ namespace ValoStretchHelper
                 {
                     { "bShouldLetterbox", "False" },
                     { "bLastConfirmedShouldLetterbox", "False" },
+                    { "bUseDynamicResolution", "False" },
                     { "FullscreenMode", "1" },
                     { "LastConfirmedFullscreenMode", "1" },
                     { "PreferredFullscreenMode", "1" },
@@ -137,26 +145,88 @@ namespace ValoStretchHelper
                     { "DesiredScreenWidth", bridgeWidth.ToString() },
                     { "DesiredScreenHeight", bridgeHeight.ToString() },
                     { "LastUserConfirmedDesiredScreenWidth", bridgeWidth.ToString() },
-                    { "LastUserConfirmedDesiredScreenHeight", bridgeHeight.ToString() }
+                    { "LastUserConfirmedDesiredScreenHeight", bridgeHeight.ToString() },
+                    { "WindowPosX", "0" },
+                    { "WindowPosY", "0" }
                 };
 
+                var writtenKeys = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 string[] lines = File.ReadAllLines(filePath, Encoding.UTF8);
-                var outLines = new List<string>(lines.Length + 4);
+                var outLines = new List<string>(lines.Length + 16);
+                int videoSectionEndIdx = -1;
+                bool inVideoSection = false;
 
                 foreach (string line in lines)
                 {
+                    string trimmed = line.Trim();
+                    if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+                    {
+                        if (inVideoSection && videoSectionEndIdx < 0)
+                        {
+                            videoSectionEndIdx = outLines.Count;
+                        }
+                        inVideoSection = trimmed.IndexOf("ShooterGameUserSettings", StringComparison.OrdinalIgnoreCase) >= 0;
+                        outLines.Add(line);
+                        continue;
+                    }
+
                     int eq = line.IndexOf('=');
-                    if (eq > 0 && !line.TrimStart().StartsWith("["))
+                    if (eq > 0)
                     {
                         string key = line.Substring(0, eq).Trim();
                         string newVal;
                         if (updates.TryGetValue(key, out newVal))
                         {
                             outLines.Add(key + "=" + newVal);
+                            writtenKeys[key] = true;
                             continue;
                         }
                     }
                     outLines.Add(line);
+                }
+
+                if (inVideoSection && videoSectionEndIdx < 0) videoSectionEndIdx = outLines.Count;
+
+                // 自动补齐缺失的核心视频配置键（防止新装/重置的配置文件漏掉 FullscreenMode 或旧分辨率残留导致画面放大只显示左上角！）
+                string[] requiredKeys = new[]
+                {
+                    "bShouldLetterbox",
+                    "bLastConfirmedShouldLetterbox",
+                    "FullscreenMode",
+                    "LastConfirmedFullscreenMode",
+                    "PreferredFullscreenMode",
+                    "ResolutionSizeX",
+                    "ResolutionSizeY",
+                    "LastUserConfirmedResolutionSizeX",
+                    "LastUserConfirmedResolutionSizeY",
+                    "DesiredScreenWidth",
+                    "DesiredScreenHeight",
+                    "LastUserConfirmedDesiredScreenWidth",
+                    "LastUserConfirmedDesiredScreenHeight"
+                };
+
+                var missingLines = new List<string>();
+                for (int i = 0; i < requiredKeys.Length; i++)
+                {
+                    string k = requiredKeys[i];
+                    if (!writtenKeys.ContainsKey(k))
+                    {
+                        missingLines.Add(k + "=" + updates[k]);
+                    }
+                }
+
+                if (missingLines.Count > 0)
+                {
+                    if (videoSectionEndIdx >= 0)
+                    {
+                        outLines.InsertRange(videoSectionEndIdx, missingLines);
+                    }
+                    else
+                    {
+                        outLines.Add("");
+                        outLines.Add("[/Script/ShooterGame.ShooterGameUserSettings]");
+                        outLines.AddRange(missingLines);
+                    }
                 }
 
                 File.WriteAllLines(filePath, outLines.ToArray(), new UTF8Encoding(false));

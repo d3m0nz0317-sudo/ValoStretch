@@ -430,8 +430,8 @@ namespace ValoStretchHelper
         private static readonly Color TextDim = Color.FromArgb(96, 110, 132);
 
         private const int BaseW = 360;
-        private const int BaseCompactH = 302;
-        private const int BaseSettingsSingleH = 310;
+        private const int BaseCompactH = 258;
+        private const int BaseSettingsSingleH = 268;
         private const int BaseDisplayRowExtraH = 36;
 
         private static Font _fontPill;
@@ -467,6 +467,8 @@ namespace ValoStretchHelper
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")]
+        private static extern bool K32EmptyWorkingSet(IntPtr hProcess);
+        [DllImport("kernel32.dll")]
         private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
 
         private const uint IMAGE_ICON = 1;
@@ -488,6 +490,8 @@ namespace ValoStretchHelper
         private ToolStripMenuItem _trayToggleItem;
         private ToolStripMenuItem _trayRestoreItem;
         private ToolStripMenuItem _trayPresetsMenu;
+        private ToolStripMenuItem _trayCheckItem;
+        private ToolStripMenuItem _trayGuideItem;
         private ToolStripMenuItem _trayShowItem;
         private ToolStripMenuItem _trayExitItem;
         private ToolTip _toolTip;
@@ -505,6 +509,7 @@ namespace ValoStretchHelper
         private int _suiteAbsentCount;
 
         private bool _valorantRunning;
+        private bool _firstPollTrimScheduled;
         private bool _lastLogActiveUi;
         private bool _lastLogCandidateUi;
         private Rectangle _gameStatusRect;
@@ -530,28 +535,25 @@ namespace ValoStretchHelper
         private List<DisplayTargetInfo> _displays = new List<DisplayTargetInfo>();
         private List<string> _iniFiles = new List<string>();
         private bool _iniAllLocked;
+        private bool _iniNeedsResSync;
         private DisplayModeInfo _currentDisplay;
 
-        // 主卡片控件
+        // 主卡片控件（极简零冗余）
         private RoundedButton _btnLang;
         private Panel _pnlStepBar;
-        private RoundedButton _btnQuickPresets;
+        private bool _stepBarHover;
         private RoundedButton _btnMainAction;
         private RoundedButton _btnRestore;
-        private RoundedButton _btnLockIni;
         private ToggleSwitch _swAutoGame;
         private Label _lblAutoGame;
-        private RoundedButton _btnMonitorChip;
+        private RoundedButton _btnCheck;
         private RoundedButton _btnSettingsChip;
         private Label _lblToast;
 
-        // 折叠设置控件（懒加载）
+        // 折叠设置控件（按三大分组懒加载）
         private Panel _pnlSettings;
         private Label _lblDisplay;
         private ComboBox _cmbDisplay;
-        private RoundedButton _btnBindLauncher;
-        private RoundedButton _btnModeDual;
-        private RoundedButton _btnMode882;
         private Label _lblBridge;
         private ComboBox _cmbBridgeRes;
         private Label _lblTarget;
@@ -561,6 +563,7 @@ namespace ValoStretchHelper
         private Label _lblHkRestore;
         private HotkeyTextBox _txtHkRestore;
         private RoundedButton _btnSaveHk;
+        private RoundedButton _btnMode882;
         private ToggleSwitch _swAutoInGame;
         private Label _lblAutoInGame;
         private ToggleSwitch _swAutoExit;
@@ -573,6 +576,8 @@ namespace ValoStretchHelper
         private Label _lblVib;
         private FlatSlider _sldVibrance;
         private Label _lblVibranceVal;
+        private RoundedButton _btnBindLauncher;
+        private RoundedButton _btnMonitorChip;
         private RoundedButton _btnRestoreBak;
 
         protected override CreateParams CreateParams
@@ -635,14 +640,14 @@ namespace ValoStretchHelper
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
             SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
 
-            _pollTimer = new System.Windows.Forms.Timer { Interval = 2800 };
+            _pollTimer = new System.Windows.Forms.Timer { Interval = 3500 };
             _pollTimer.Tick += PollTimer_Tick;
             UpdatePollTimerState();
 
             _logTimer = new System.Windows.Forms.Timer { Interval = 650 };
             _logTimer.Tick += LogTimer_Tick;
 
-            _trimTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+            _trimTimer = new System.Windows.Forms.Timer { Interval = 1800 };
             _trimTimer.Tick += (s, e) =>
             {
                 _trimTimer.Stop();
@@ -681,14 +686,16 @@ namespace ValoStretchHelper
         public void ApplyLanguageToUi()
         {
             if (_btnLang != null) { _btnLang.Text = I18n.IsEnglish ? "中" : "EN"; _btnLang.Invalidate(); }
-            if (_btnQuickPresets != null) { _btnQuickPresets.Text = T("方案 ▾", "Preset ▾"); _btnQuickPresets.Invalidate(); }
-            if (_btnRestore != null) { _btnRestore.Text = T("恢复桌面", "Restore"); _btnRestore.Invalidate(); }
-            if (_lblAutoGame != null) _lblAutoGame.Text = T("自动联动", "Auto Sync");
+            if (_btnRestore != null) { _btnRestore.Text = T("恢复", "Reset"); _btnRestore.Invalidate(); }
+            if (_lblAutoGame != null) _lblAutoGame.Text = T("全自动", "Auto");
             if (_btnSettingsChip != null) { _btnSettingsChip.Text = _settingsOpen ? T("收起 ▴", "Hide ▴") : T("设置 ▾", "More ▾"); _btnSettingsChip.Invalidate(); }
+            UpdateSetupCheckChip();
 
             if (_trayToggleItem != null) _trayToggleItem.Text = T("切换分辨率", "Toggle Stretch");
             if (_trayRestoreItem != null) _trayRestoreItem.Text = T("恢复桌面", "Restore Native");
             if (_trayPresetsMenu != null) _trayPresetsMenu.Text = T("快速方案", "Quick Presets");
+            if (_trayCheckItem != null) _trayCheckItem.Text = T("首次体检", "Setup Check");
+            if (_trayGuideItem != null) _trayGuideItem.Text = T("图文教程", "Visual Guide");
             if (_trayShowItem != null) _trayShowItem.Text = T("显示窗口", "Show Window");
             if (_trayExitItem != null) _trayExitItem.Text = T("退出", "Exit");
 
@@ -702,13 +709,13 @@ namespace ValoStretchHelper
                 if (_lblHkToggle != null) _lblHkToggle.Text = T("切换", "Toggle");
                 if (_lblHkRestore != null) _lblHkRestore.Text = T("恢复", "Reset");
                 if (_btnSaveHk != null) { _btnSaveHk.Text = T("保存", "Save"); _btnSaveHk.Invalidate(); }
-                if (_lblAutoInGame != null) _lblAutoInGame.Text = T("对局切换", "Match Auto");
-                if (_lblAutoExit != null) _lblAutoExit.Text = T("自动退出", "Auto Exit");
+                if (_lblAutoInGame != null) _lblAutoInGame.Text = T("对局自动切", "Match Auto");
+                if (_lblAutoExit != null) _lblAutoExit.Text = T("随启动器退出", "Auto Exit");
                 if (_lblSound != null) _lblSound.Text = T("提示音", "Beep SFX");
                 if (_lblAutoStart != null) _lblAutoStart.Text = T("开机自启", "Startup");
                 if (_lblVib != null) _lblVib.Text = T("鲜艳度", "Vibrance");
                 if (_lblVibranceVal != null && !_vibranceSupported) _lblVibranceVal.Text = T("不支持", "N/A");
-                if (_btnRestoreBak != null) { _btnRestoreBak.Text = T("还原游戏配置", "Restore Game Config"); _btnRestoreBak.Invalidate(); }
+                if (_btnRestoreBak != null) { _btnRestoreBak.Text = T("还原配置", "Restore INI"); _btnRestoreBak.Invalidate(); }
                 if (_cmbDisplay != null) PopulateDisplayDropdown();
                 if (_settingsOpen) RefreshResolutionDropdowns();
                 UpdateBindLauncherButton();
@@ -726,20 +733,22 @@ namespace ValoStretchHelper
         private void UpdateTooltips()
         {
             if (_toolTip == null) return;
-            _toolTip.SetToolTip(_btnLang, T("切换界面语言 (中文 / English)", "Switch language (English / 中文)"));
-            _toolTip.SetToolTip(_btnQuickPresets, T("一键切换 1080P / 2K / 4K / 经典拉伸方案", "Switch 1080P / 2K / 4K / Classic stretched presets"));
-            _toolTip.SetToolTip(_pnlStepBar, T("点击切换快速拉伸方案", "Click to switch stretched preset"));
-            _toolTip.SetToolTip(_btnMonitorChip, T("即插即用监视器：单屏直接切换，双屏弹出列表选择主/副屏", "Generic PnP Monitor: click to toggle (multi-monitor menu supported)"));
-            _toolTip.SetToolTip(_btnLockIni, T("将游戏配置锁定为全屏窗口 + 填充 + 只读", "Lock GameUserSettings.ini to Windowed Fullscreen + Fill + Read-Only"));
-            _toolTip.SetToolTip(_swAutoGame, T("游戏启动自动切引导分辨率，退出自动恢复桌面", "Auto-switch on VALORANT launch and restore on exit"));
+            if (_btnCheck != null) _toolTip.SetToolTip(_btnCheck, T("首次配置 6 项一键体检（显卡缩放 / 满刷 / 锁定配置 / 监视器 / 日志 / 防裁切）与离线图文教程", "6-point first-time setup check & visual guide"));
+            if (_btnLang != null) _toolTip.SetToolTip(_btnLang, T("切换界面语言 (中文 / English)", "Switch language (English / 中文)"));
+            if (_pnlStepBar != null) _toolTip.SetToolTip(_pnlStepBar, T("点击一键切换带鱼屏 / 1080P / 2K / 4K / 经典拉伸方案", "Click to switch Ultrawide / 1080P / 2K / 4K / Classic presets"));
+            if (_swAutoGame != null) _toolTip.SetToolTip(_swAutoGame, T("开启后：启动切引导、进局自动拉、回厅保填充、退游还原桌面", "Full auto: bridge on launch, stretch in match, restore on exit"));
 
             if (_settingsBuilt)
             {
+                if (_btnMonitorChip != null) _toolTip.SetToolTip(_btnMonitorChip, T("即插即用监视器：单屏直接切换，双屏弹出列表选择主/副屏", "Generic PnP Monitor: click to toggle (multi-monitor menu supported)"));
+                if (_btnRestoreBak != null) _toolTip.SetToolTip(_btnRestoreBak, T("将 GameUserSettings.ini 还原为锁定前的原始备份", "Restore GameUserSettings.ini from backup"));
                 string matchTip = T("进对局自动切目标分辨率，回大厅自动切回引导分辨率", "Switch to target in match, revert to bridge in lobby");
                 string exitTip = T("关闭游戏与启动器后自动退出程序", "Auto exit once both VALORANT and launcher close");
                 string vibTip = _vibranceSupported
                     ? string.Format(T("进游戏自动拉高显卡数字振动 ({0})，退游自动恢复 {1}%，零延迟不碰游戏", "Boost GPU Digital Vibrance ({0}) in game, restore {1}% on exit"), _vibranceVendor, _config.VibranceDesktop)
-                    : T("仅支持 NVIDIA / AMD 独立显卡驱动数字振动调节", "Requires NVIDIA or AMD GPU driver support");
+                    : (string.Equals(_vibranceVendor, "Intel", StringComparison.OrdinalIgnoreCase)
+                        ? T("当前屏幕由 Intel 核显输出，请在英特尔显卡控制中心调节饱和度", "Display is driven by Intel GPU — adjust saturation in Intel Graphics Command Center")
+                        : T("支持 NVIDIA / AMD 显卡及混合显卡逐屏调节数字振动", "Supports NVIDIA / AMD GPUs & per-display hybrid graphics"));
 
                 if (_swAutoInGame != null) _toolTip.SetToolTip(_swAutoInGame, matchTip);
                 if (_lblAutoInGame != null) _toolTip.SetToolTip(_lblAutoInGame, matchTip);
@@ -838,7 +847,7 @@ namespace ValoStretchHelper
                 g.DrawPath(pen, path);
             }
 
-            // 精致版本胶囊徽章（v4.4）
+            // 精致版本胶囊徽章（v4.5）
             var verRect = new RectangleF(S(112), S(15), S(36), S(17));
             using (var vp = RoundedButton.CreateRoundRect(verRect, UiScale.Pxf(5f)))
             using (var vb = new SolidBrush(Color.FromArgb(24, 30, 44)))
@@ -847,7 +856,7 @@ namespace ValoStretchHelper
                 g.FillPath(vb, vp);
                 g.DrawPath(vpen, vp);
             }
-            TextRenderer.DrawText(g, "v4.4", FontBadge, Rectangle.Round(verRect),
+            TextRenderer.DrawText(g, "v4.5", FontBadge, Rectangle.Round(verRect),
                 TextSecondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             string resText = _currentDisplay != null
@@ -1021,6 +1030,7 @@ namespace ValoStretchHelper
                                 ToolTipIcon.None);
                         }
                         TrimMemoryWorkingSet();
+                        ScheduleBackgroundTrim();
                     }));
                 }
                 return;
@@ -1111,43 +1121,33 @@ namespace ValoStretchHelper
             btnClose.Click += (s, e) => Close();
             Controls.Add(btnClose);
 
-            int presetBtnW = S(66);
-            int stepGap = S(6);
+            // 全宽一体化当前方案选择条（点击直接切换全档位快速方案，彻底消除重复按钮）
             _pnlStepBar = new Panel
             {
                 Location = new Point(pad, S(78)),
-                Size = new Size(w - presetBtnW - stepGap, S(30)),
+                Size = new Size(w, S(34)),
                 BackColor = Color.Transparent,
                 Cursor = Cursors.Hand
             };
             _pnlStepBar.Paint += PnlStepBar_Paint;
+            _pnlStepBar.MouseEnter += (s, e) => { _stepBarHover = true; _pnlStepBar.Invalidate(); };
+            _pnlStepBar.MouseLeave += (s, e) => { _stepBarHover = false; _pnlStepBar.Invalidate(); };
             _pnlStepBar.Click += (s, e) => ShowQuickPresetsMenu(_pnlStepBar);
             Controls.Add(_pnlStepBar);
 
-            _btnQuickPresets = new RoundedButton
-            {
-                Text = T("方案 ▾", "Preset ▾"),
-                Font = FontSmall,
-                Location = new Point(pad + w - presetBtnW, S(78)),
-                Size = new Size(presetBtnW, S(29)),
-                CornerRadius = 8,
-                NormalColor = BgCard,
-                HoverColor = BgInput,
-                PressedColor = BgWindow,
-                BorderLineColor = BorderSubtle,
-                ForeColor = TextSecondary
-            };
-            _btnQuickPresets.Click += (s, e) => ShowQuickPresetsMenu(_btnQuickPresets);
-            Controls.Add(_btnQuickPresets);
+            // 核心高频双键同行（62% 主切键 + 38% 恢复键）
+            int gap = S(10);
+            int restoreW = S(114);
+            int mainW = w - restoreW - gap;
 
             _btnMainAction = new RoundedButton
             {
                 Text = T("切至 1280×882", "Switch 1280×882"),
                 KeyBadge = _config.HotkeyOneClick,
-                Font = new Font("Microsoft YaHei UI", 10.2F, FontStyle.Bold),
-                Location = new Point(pad, S(118)),
-                Size = new Size(w, S(50)),
-                CornerRadius = 12,
+                Font = new Font("Microsoft YaHei UI", 9.8F, FontStyle.Bold),
+                Location = new Point(pad, S(122)),
+                Size = new Size(mainW, S(48)),
+                CornerRadius = 11,
                 NormalColor = AccentBlue,
                 HoverColor = AccentBlueHover,
                 PressedColor = Color.FromArgb(40, 102, 210)
@@ -1155,17 +1155,14 @@ namespace ValoStretchHelper
             _btnMainAction.Click += (s, e) => TriggerSmartToggle();
             Controls.Add(_btnMainAction);
 
-            int gap = S(10);
-            int halfW = (w - gap) / 2;
-
             _btnRestore = new RoundedButton
             {
-                Text = T("恢复桌面", "Restore"),
+                Text = T("恢复", "Reset"),
                 KeyBadge = _config.HotkeyRestore,
-                Font = new Font("Microsoft YaHei UI", 9F),
-                Location = new Point(pad, S(178)),
-                Size = new Size(halfW, S(38)),
-                CornerRadius = 10,
+                Font = new Font("Microsoft YaHei UI", 9.2F),
+                Location = new Point(pad + mainW + gap, S(122)),
+                Size = new Size(restoreW, S(48)),
+                CornerRadius = 11,
                 NormalColor = BgCard,
                 HoverColor = BgInput,
                 PressedColor = BgWindow,
@@ -1175,27 +1172,10 @@ namespace ValoStretchHelper
             _btnRestore.Click += (s, e) => RestoreNative(false);
             Controls.Add(_btnRestore);
 
-            _btnLockIni = new RoundedButton
-            {
-                Text = T("锁定配置", "Lock Config"),
-                ShowDot = true,
-                DotColor = AccentAmber,
-                Font = new Font("Microsoft YaHei UI", 9F),
-                Location = new Point(pad + halfW + gap, S(178)),
-                Size = new Size(halfW, S(38)),
-                CornerRadius = 10,
-                NormalColor = BgCard,
-                HoverColor = BgInput,
-                PressedColor = BgWindow,
-                BorderLineColor = BorderSubtle,
-                ForeColor = TextPrimary
-            };
-            _btnLockIni.Click += (s, e) => OnLockIniClicked();
-            Controls.Add(_btnLockIni);
-
+            // 逻辑统一底栏：[全自动开关]  [● 配置体检 / 已就绪]  [设置 ▾]
             var pnlFoot = new Panel
             {
-                Location = new Point(pad, S(226)),
+                Location = new Point(pad, S(182)),
                 Size = new Size(w, S(42)),
                 BackColor = Color.Transparent
             };
@@ -1219,13 +1199,13 @@ namespace ValoStretchHelper
                 _config.AutoRestoreOnGameExit = _swAutoGame.Checked;
                 _config.Save();
                 UpdatePollTimerState();
-                ShowToast(_swAutoGame.Checked ? T("已开启自动联动", "Auto sync enabled") : T("已关闭自动联动", "Auto sync disabled"));
+                ShowToast(_swAutoGame.Checked ? T("已开启全自动联动", "Auto sync enabled") : T("已关闭全自动联动", "Auto sync disabled"));
             };
             pnlFoot.Controls.Add(_swAutoGame);
 
             _lblAutoGame = new Label
             {
-                Text = T("自动联动", "Auto Sync"),
+                Text = T("全自动", "Auto"),
                 ForeColor = TextSecondary,
                 Font = FontSmall,
                 AutoSize = true,
@@ -1234,8 +1214,8 @@ namespace ValoStretchHelper
             };
             pnlFoot.Controls.Add(_lblAutoGame);
 
-            int setW = S(62);
-            int monW = S(92);
+            int setW = S(66);
+            int chkW = S(104);
             int rightEdge = pnlFoot.Width - S(8);
 
             _btnSettingsChip = new RoundedButton
@@ -1253,22 +1233,22 @@ namespace ValoStretchHelper
             _btnSettingsChip.Click += (s, e) => ToggleSettingsPanel();
             pnlFoot.Controls.Add(_btnSettingsChip);
 
-            _btnMonitorChip = new RoundedButton
+            _btnCheck = new RoundedButton
             {
-                Text = T("监视器", "Monitor"),
+                Text = T("配置体检", "Setup Check"),
                 ShowDot = true,
-                DotColor = AccentGreen,
+                DotColor = AccentAmber,
                 Font = FontSmall,
-                Location = new Point(rightEdge - setW - S(6) - monW, S(7)),
-                Size = new Size(monW, S(28)),
+                Location = new Point(rightEdge - setW - S(6) - chkW, S(7)),
+                Size = new Size(chkW, S(28)),
                 CornerRadius = 8,
                 NormalColor = BgInput,
                 HoverColor = Color.FromArgb(42, 50, 68),
                 PressedColor = BgWindow,
                 ForeColor = TextPrimary
             };
-            _btnMonitorChip.Click += (s, e) => OnMonitorChipClicked();
-            pnlFoot.Controls.Add(_btnMonitorChip);
+            _btnCheck.Click += (s, e) => OpenSetupCheckDialog();
+            pnlFoot.Controls.Add(_btnCheck);
 
             _toolTip = new ToolTip { InitialDelay = 300 };
             UpdateTooltips();
@@ -1278,8 +1258,8 @@ namespace ValoStretchHelper
                 Text = "",
                 Font = new Font("Microsoft YaHei UI", 8F),
                 ForeColor = TextDim,
-                Location = new Point(pad, S(274)),
-                Size = new Size(w, S(20)),
+                Location = new Point(pad, S(232)),
+                Size = new Size(w, S(18)),
                 TextAlign = ContentAlignment.MiddleCenter,
                 BackColor = Color.Transparent
             };
@@ -1305,7 +1285,9 @@ namespace ValoStretchHelper
                 BackColor = Color.Transparent,
                 Visible = false
             };
-            int dividerY = S(162 + (_settingsHasMultiDisplayRow ? BaseDisplayRowExtraH : 0));
+            int extraPx = _settingsHasMultiDisplayRow ? BaseDisplayRowExtraH : 0;
+            int div1Y = S(122 + extraPx);
+            int div2Y = S(220 + extraPx);
             _pnlSettings.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1318,7 +1300,8 @@ namespace ValoStretchHelper
                 }
                 using (var dpen = new Pen(DividerLine, 1f))
                 {
-                    e.Graphics.DrawLine(dpen, S(12), dividerY, _pnlSettings.Width - S(12), dividerY);
+                    e.Graphics.DrawLine(dpen, S(12), div1Y, _pnlSettings.Width - S(12), div1Y);
+                    e.Graphics.DrawLine(dpen, S(12), div2Y, _pnlSettings.Width - S(12), div2Y);
                 }
             };
             Controls.Add(_pnlSettings);
@@ -1329,10 +1312,9 @@ namespace ValoStretchHelper
         {
             int pad = S(12);
             int innerW = p.Width - pad * 2;
-            int segGap = S(8);
-            int segW = (innerW - segGap) / 2;
             int extraY = _settingsHasMultiDisplayRow ? BaseDisplayRowExtraH : 0;
 
+            // 分组 A：显示与自定义（仅多屏显示屏幕下拉 + 分辨率 + 热键 + 两段/单段模式）
             if (_settingsHasMultiDisplayRow)
             {
                 _lblDisplay = new Label
@@ -1348,8 +1330,8 @@ namespace ValoStretchHelper
 
                 _cmbDisplay = new ComboBox
                 {
-                    Location = new Point(S(56), S(12)),
-                    Size = new Size(p.Width - S(56) - pad, S(24)),
+                    Location = new Point(S(54), S(12)),
+                    Size = new Size(p.Width - S(54) - pad, S(24)),
                     BackColor = BgInput,
                     ForeColor = TextPrimary,
                     FlatStyle = FlatStyle.Flat,
@@ -1360,54 +1342,11 @@ namespace ValoStretchHelper
                 PopulateDisplayDropdown();
             }
 
-            // 行1：绑定启动器
-            _btnBindLauncher = new RoundedButton
-            {
-                Text = T("绑定启动器", "Bind Launcher"),
-                ShowDot = true,
-                DotColor = AccentAmber,
-                Font = FontSmallBold,
-                Location = new Point(pad, S(12 + extraY)),
-                Size = new Size(innerW, S(32)),
-                CornerRadius = 8,
-                NormalColor = BgInput,
-                HoverColor = Color.FromArgb(44, 52, 72),
-                PressedColor = BgWindow,
-                BorderLineColor = BorderSubtle,
-                ForeColor = TextPrimary
-            };
-            _btnBindLauncher.Click += (s, e) => OnBindLauncherClicked();
-            p.Controls.Add(_btnBindLauncher);
-
-            // 行2：快速方案 + 单段切换
-            _btnModeDual = new RoundedButton
-            {
-                Text = T("快速方案 ▾", "Presets ▾"),
-                Font = FontSmallBold,
-                Location = new Point(pad, S(52 + extraY)),
-                Size = new Size(segW, S(30)),
-                CornerRadius = 8
-            };
-            _btnModeDual.Click += (s, e) => ShowQuickPresetsMenu(_btnModeDual);
-            p.Controls.Add(_btnModeDual);
-
-            _btnMode882 = new RoundedButton
-            {
-                Text = T("切为仅引导直切", "Single-Step"),
-                Font = FontSmallBold,
-                Location = new Point(pad + segW + segGap, S(52 + extraY)),
-                Size = new Size(segW, S(30)),
-                CornerRadius = 8
-            };
-            _btnMode882.Click += (s, e) => SetStretchMode(!IsSingle882Mode());
-            p.Controls.Add(_btnMode882);
-
-            // 行3：分辨率（中英双语零碰撞精确列宽）
-            _lblBridge = new Label { Text = T("引导", "Bridge"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(pad, S(96 + extraY)), BackColor = Color.Transparent };
+            _lblBridge = new Label { Text = T("引导", "Bridge"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(pad, S(16 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblBridge);
             _cmbBridgeRes = new ComboBox
             {
-                Location = new Point(S(54), S(92 + extraY)),
+                Location = new Point(S(54), S(12 + extraY)),
                 Size = new Size(S(96), S(24)),
                 DropDownWidth = S(186),
                 BackColor = BgInput,
@@ -1418,11 +1357,11 @@ namespace ValoStretchHelper
             _cmbBridgeRes.SelectionChangeCommitted += (s, e) => OnResolutionComboPicked(_cmbBridgeRes, false);
             p.Controls.Add(_cmbBridgeRes);
 
-            _lblTarget = new Label { Text = T("目标", "Target"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(158), S(96 + extraY)), BackColor = Color.Transparent };
+            _lblTarget = new Label { Text = T("目标", "Target"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(158), S(16 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblTarget);
             _cmbStretchRes = new ComboBox
             {
-                Location = new Point(S(200), S(92 + extraY)),
+                Location = new Point(S(200), S(12 + extraY)),
                 Size = new Size(p.Width - S(200) - pad, S(24)),
                 DropDownWidth = S(186),
                 BackColor = BgInput,
@@ -1433,13 +1372,12 @@ namespace ValoStretchHelper
             _cmbStretchRes.SelectionChangeCommitted += (s, e) => OnResolutionComboPicked(_cmbStretchRes, true);
             p.Controls.Add(_cmbStretchRes);
 
-            // 行4：热键 + 保存
-            _lblHkToggle = new Label { Text = T("切换", "Toggle"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(pad, S(132 + extraY)), BackColor = Color.Transparent };
+            _lblHkToggle = new Label { Text = T("切换", "Toggle"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(pad, S(52 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblHkToggle);
             _txtHkMain = new HotkeyTextBox
             {
                 Text = _config.HotkeyOneClick,
-                Location = new Point(S(54), S(128 + extraY)),
+                Location = new Point(S(54), S(48 + extraY)),
                 Size = new Size(S(70), S(24)),
                 BackColor = BgInput,
                 ForeColor = TextPrimary,
@@ -1447,12 +1385,12 @@ namespace ValoStretchHelper
             };
             p.Controls.Add(_txtHkMain);
 
-            _lblHkRestore = new Label { Text = T("恢复", "Reset"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(130), S(132 + extraY)), BackColor = Color.Transparent };
+            _lblHkRestore = new Label { Text = T("恢复", "Reset"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(130), S(52 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblHkRestore);
             _txtHkRestore = new HotkeyTextBox
             {
                 Text = _config.HotkeyRestore,
-                Location = new Point(S(168), S(128 + extraY)),
+                Location = new Point(S(168), S(48 + extraY)),
                 Size = new Size(S(70), S(24)),
                 BackColor = BgInput,
                 ForeColor = TextPrimary,
@@ -1464,7 +1402,7 @@ namespace ValoStretchHelper
             {
                 Text = T("保存", "Save"),
                 Font = FontSmallBold,
-                Location = new Point(S(246), S(127 + extraY)),
+                Location = new Point(S(246), S(47 + extraY)),
                 Size = new Size(p.Width - S(246) - pad, S(26)),
                 CornerRadius = 7,
                 NormalColor = AccentGreen,
@@ -1474,9 +1412,20 @@ namespace ValoStretchHelper
             _btnSaveHk.Click += (s, e) => SaveSettings();
             p.Controls.Add(_btnSaveHk);
 
-            // 行5：对局切换 + 自动退出
-            int col2X = S(164);
-            _swAutoInGame = new ToggleSwitch { Location = new Point(pad, S(172 + extraY)), Checked = _config.AutoInGameSwitch };
+            _btnMode882 = new RoundedButton
+            {
+                Text = T("当前：两段自动拉伸 · 点此切为单段直切", "Mode: 2-Step Auto · Click for 1-Step"),
+                Font = FontSmall,
+                Location = new Point(pad, S(84 + extraY)),
+                Size = new Size(innerW, S(28)),
+                CornerRadius = 7
+            };
+            _btnMode882.Click += (s, e) => SetStretchMode(!IsSingle882Mode());
+            p.Controls.Add(_btnMode882);
+
+            // 分组 B：自动化行为与鲜艳度（2×2 开关 + 鲜艳度滑块）
+            int col2X = S(162);
+            _swAutoInGame = new ToggleSwitch { Location = new Point(pad, S(132 + extraY)), Checked = _config.AutoInGameSwitch };
             _swAutoInGame.CheckedChanged += (s, e) =>
             {
                 _config.AutoInGameSwitch = _swAutoInGame.Checked;
@@ -1485,29 +1434,28 @@ namespace ValoStretchHelper
                 ShowToast(_swAutoInGame.Checked ? T("已开启对局自动切换", "Match auto-switch enabled") : T("已关闭对局自动切换", "Match auto-switch disabled"));
             };
             p.Controls.Add(_swAutoInGame);
-            _lblAutoInGame = new Label { Text = T("对局切换", "Match Auto"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(54), S(174 + extraY)), BackColor = Color.Transparent };
+            _lblAutoInGame = new Label { Text = T("对局自动切", "Match Auto"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(54), S(134 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblAutoInGame);
 
-            _swAutoExit = new ToggleSwitch { Location = new Point(col2X, S(172 + extraY)), Checked = _config.AutoExitWithLauncher };
+            _swAutoExit = new ToggleSwitch { Location = new Point(col2X, S(132 + extraY)), Checked = _config.AutoExitWithLauncher };
             _swAutoExit.CheckedChanged += (s, e) =>
             {
                 _config.AutoExitWithLauncher = _swAutoExit.Checked;
                 _config.Save();
                 UpdatePollTimerState();
-                ShowToast(_swAutoExit.Checked ? T("已开启自动退出", "Auto exit enabled") : T("已关闭自动退出", "Auto exit disabled"));
+                ShowToast(_swAutoExit.Checked ? T("已开启随启动器退出", "Auto exit enabled") : T("已关闭随启动器退出", "Auto exit disabled"));
             };
             p.Controls.Add(_swAutoExit);
-            _lblAutoExit = new Label { Text = T("自动退出", "Auto Exit"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(col2X + S(42), S(174 + extraY)), BackColor = Color.Transparent };
+            _lblAutoExit = new Label { Text = T("随启动器退出", "Auto Exit"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(col2X + S(42), S(134 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblAutoExit);
 
-            // 行6：提示音 + 开机自启
-            _swSound = new ToggleSwitch { Location = new Point(pad, S(204 + extraY)), Checked = _config.PlaySoundFeedback };
+            _swSound = new ToggleSwitch { Location = new Point(pad, S(162 + extraY)), Checked = _config.PlaySoundFeedback };
             _swSound.CheckedChanged += (s, e) => { _config.PlaySoundFeedback = _swSound.Checked; _config.Save(); };
             p.Controls.Add(_swSound);
-            _lblSound = new Label { Text = T("提示音", "Beep SFX"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(54), S(206 + extraY)), BackColor = Color.Transparent };
+            _lblSound = new Label { Text = T("提示音", "Beep SFX"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(S(54), S(164 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblSound);
 
-            _swAutoStart = new ToggleSwitch { Location = new Point(col2X, S(204 + extraY)), Checked = AppConfig.IsAutoStartEnabled() };
+            _swAutoStart = new ToggleSwitch { Location = new Point(col2X, S(162 + extraY)), Checked = AppConfig.IsAutoStartEnabled() };
             _swAutoStart.CheckedChanged += (s, e) =>
             {
                 if (_suppressAutoStartEvent) return;
@@ -1526,17 +1474,16 @@ namespace ValoStretchHelper
                 }
             };
             p.Controls.Add(_swAutoStart);
-            _lblAutoStart = new Label { Text = T("开机自启", "Startup"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(col2X + S(42), S(206 + extraY)), BackColor = Color.Transparent };
+            _lblAutoStart = new Label { Text = T("开机自启", "Startup"), ForeColor = TextSecondary, Font = FontSmall, AutoSize = true, Location = new Point(col2X + S(42), S(164 + extraY)), BackColor = Color.Transparent };
             p.Controls.Add(_lblAutoStart);
 
-            // 行7：鲜艳度（按需探测显卡支持）
             var vibCap = VibranceManager.Probe(GetActiveDisplayDevice());
             _vibranceSupported = vibCap.Supported;
             _vibranceVendor = vibCap.VendorLabel ?? "";
 
             _swVibrance = new ToggleSwitch
             {
-                Location = new Point(pad, S(236 + extraY)),
+                Location = new Point(pad, S(192 + extraY)),
                 Checked = vibCap.Supported && _config.AutoVibrance,
                 Enabled = vibCap.Supported
             };
@@ -1565,14 +1512,14 @@ namespace ValoStretchHelper
                 ForeColor = vibCap.Supported ? TextSecondary : TextDim,
                 Font = FontSmall,
                 AutoSize = true,
-                Location = new Point(S(54), S(238 + extraY)),
+                Location = new Point(S(54), S(194 + extraY)),
                 BackColor = Color.Transparent
             };
             p.Controls.Add(_lblVib);
 
             _sldVibrance = new FlatSlider
             {
-                Location = new Point(S(106), S(235 + extraY)),
+                Location = new Point(S(106), S(191 + extraY)),
                 Size = new Size(p.Width - S(158), S(22)),
                 Minimum = 50,
                 Maximum = 100,
@@ -1597,20 +1544,58 @@ namespace ValoStretchHelper
                 Text = vibCap.Supported ? (_config.VibranceInGame + "%") : T("不支持", "N/A"),
                 ForeColor = vibCap.Supported ? TextPrimary : TextDim,
                 Font = vibCap.Supported ? FontPill : FontSmall,
-                Location = new Point(p.Width - pad - S(42), S(236 + extraY)),
+                Location = new Point(p.Width - pad - S(42), S(192 + extraY)),
                 Size = new Size(S(42), S(20)),
                 TextAlign = ContentAlignment.MiddleRight,
                 BackColor = Color.Transparent
             };
             p.Controls.Add(_lblVibranceVal);
 
-            // 行8：还原游戏配置
+            // 分组 C：三枚紧凑等宽工具键（绑启动器 | 监视器 | 还原配置）
+            int tGap = S(6);
+            int tBtnW = (innerW - tGap * 2) / 3;
+            int toolY = S(230 + extraY);
+
+            _btnBindLauncher = new RoundedButton
+            {
+                Text = T("绑启动器", "Bind"),
+                ShowDot = true,
+                DotColor = AccentAmber,
+                Font = FontSmall,
+                Location = new Point(pad, toolY),
+                Size = new Size(tBtnW, S(28)),
+                CornerRadius = 7,
+                NormalColor = BgInput,
+                HoverColor = Color.FromArgb(44, 52, 72),
+                PressedColor = BgWindow,
+                ForeColor = TextPrimary
+            };
+            _btnBindLauncher.Click += (s, e) => OnBindLauncherClicked();
+            p.Controls.Add(_btnBindLauncher);
+
+            _btnMonitorChip = new RoundedButton
+            {
+                Text = T("监视器", "Monitor"),
+                ShowDot = true,
+                DotColor = AccentGreen,
+                Font = FontSmall,
+                Location = new Point(pad + tBtnW + tGap, toolY),
+                Size = new Size(tBtnW, S(28)),
+                CornerRadius = 7,
+                NormalColor = BgInput,
+                HoverColor = Color.FromArgb(44, 52, 72),
+                PressedColor = BgWindow,
+                ForeColor = TextPrimary
+            };
+            _btnMonitorChip.Click += (s, e) => OnMonitorChipClicked();
+            p.Controls.Add(_btnMonitorChip);
+
             _btnRestoreBak = new RoundedButton
             {
-                Text = T("还原游戏配置", "Restore Game Config"),
+                Text = T("还原配置", "Restore INI"),
                 Font = FontSmall,
-                Location = new Point(pad, S(270 + extraY)),
-                Size = new Size(innerW, S(28)),
+                Location = new Point(pad + (tBtnW + tGap) * 2, toolY),
+                Size = new Size(innerW - (tBtnW + tGap) * 2, S(28)),
                 CornerRadius = 7,
                 NormalColor = BgInput,
                 HoverColor = Color.FromArgb(44, 52, 72),
@@ -1621,6 +1606,7 @@ namespace ValoStretchHelper
             p.Controls.Add(_btnRestoreBak);
 
             UpdateTooltips();
+            UpdateMonitorChip();
             UpdateModeButtons();
         }
 
@@ -1708,38 +1694,64 @@ namespace ValoStretchHelper
             bool at960 = IsAtMode(_config.StretchWidth, _config.StretchHeight);
 
             int totalW = _pnlStepBar.Width;
-            int arrowW = S(20);
-            int boxW = (totalW - arrowW) / 2;
-            int boxH = S(28);
+            int totalH = _pnlStepBar.Height;
+            var outer = new RectangleF(0.5f, 0.5f, totalW - 1.5f, totalH - 1.5f);
 
-            if (singleMode)
-            {
-                DrawStepBox(g, new RectangleF(0.5f, 0.5f, totalW - 1.5f, boxH),
-                    string.Format("{0}×{1}", _config.StretchWidth, _config.StretchHeight), at882, AccentRed);
-                return;
-            }
-
-            DrawStepBox(g, new RectangleF(0.5f, 0.5f, boxW, boxH),
-                string.Format("{0}×{1}", _config.BridgeWidth, _config.BridgeHeight), at882, AccentAmber);
-
-            TextRenderer.DrawText(g, "→", FontArrow, new Rectangle(boxW, 0, arrowW, boxH),
-                at882 ? AccentRed : TextDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-
-            DrawStepBox(g, new RectangleF(boxW + arrowW, 0.5f, boxW - 1, boxH),
-                string.Format("{0}×{1}", _config.StretchWidth, _config.StretchHeight), at960, AccentRed);
-        }
-
-        private static void DrawStepBox(Graphics g, RectangleF rect, string text, bool active, Color activeColor)
-        {
-            using (var path = RoundedButton.CreateRoundRect(rect, UiScale.Pxf(8f)))
-            using (var br = new SolidBrush(active ? Color.FromArgb(30, activeColor) : BgCard))
-            using (var pen = new Pen(active ? activeColor : BorderSubtle, 1f))
+            using (var path = RoundedButton.CreateRoundRect(outer, UiScale.Pxf(9f)))
+            using (var br = new SolidBrush(_stepBarHover ? Color.FromArgb(26, 33, 48) : BgCard))
+            using (var pen = new Pen(_stepBarHover ? AccentBlue : BorderSubtle, 1f))
             {
                 g.FillPath(br, path);
                 g.DrawPath(pen, path);
             }
+
+            int dropW = S(26);
+            int contentW = totalW - dropW;
+
+            if (singleMode)
+            {
+                string label = string.Format(T("{0}×{1}  ·  单段直切", "{0}×{1}  ·  1-Step"), _config.StretchWidth, _config.StretchHeight);
+                TextRenderer.DrawText(g, label, at882 ? FontSmallBold : FontSmall,
+                    new Rectangle(S(12), 0, contentW - S(12), totalH),
+                    at882 ? AccentRed : TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+            else
+            {
+                int pillW = (contentW - S(34)) / 2;
+                int pillH = S(22);
+                int pillY = (totalH - pillH) / 2;
+
+                DrawStepBox(g, new RectangleF(S(6), pillY, pillW, pillH),
+                    string.Format("{0}×{1}", _config.BridgeWidth, _config.BridgeHeight), at882, AccentAmber);
+
+                TextRenderer.DrawText(g, "→", FontArrow, new Rectangle(S(6) + pillW, 0, S(22), totalH),
+                    at882 ? AccentRed : TextDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+                DrawStepBox(g, new RectangleF(S(28) + pillW, pillY, pillW, pillH),
+                    string.Format("{0}×{1}", _config.StretchWidth, _config.StretchHeight), at960, AccentRed);
+            }
+
+            // 右侧优雅下拉指示箭头
+            TextRenderer.DrawText(g, "▾", FontSmall, new Rectangle(totalW - dropW, 0, dropW - S(4), totalH),
+                _stepBarHover ? TextPrimary : TextSecondary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        private static void DrawStepBox(Graphics g, RectangleF rect, string text, bool active, Color activeColor)
+        {
+            if (active)
+            {
+                using (var path = RoundedButton.CreateRoundRect(rect, UiScale.Pxf(6f)))
+                using (var br = new SolidBrush(Color.FromArgb(34, activeColor)))
+                using (var pen = new Pen(activeColor, 1f))
+                {
+                    g.FillPath(br, path);
+                    g.DrawPath(pen, path);
+                }
+            }
             TextRenderer.DrawText(g, text, active ? FontSmallBold : FontSmall,
-                Rectangle.Round(rect), active ? TextPrimary : TextDim,
+                Rectangle.Round(rect), active ? TextPrimary : TextSecondary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
@@ -1793,6 +1805,8 @@ namespace ValoStretchHelper
             _trayToggleItem = new ToolStripMenuItem(T("切换分辨率", "Toggle Stretch"), null, (s, e) => TriggerSmartToggle());
             _trayRestoreItem = new ToolStripMenuItem(T("恢复桌面", "Restore Native"), null, (s, e) => RestoreNative(false));
             _trayPresetsMenu = new ToolStripMenuItem(T("快速方案", "Quick Presets"));
+            _trayCheckItem = new ToolStripMenuItem(T("首次体检", "Setup Check"), null, (s, e) => { ShowFromTray(); OpenSetupCheckDialog(); });
+            _trayGuideItem = new ToolStripMenuItem(T("图文教程", "Visual Guide"), null, (s, e) => OpenVisualGuide());
             _trayShowItem = new ToolStripMenuItem(T("显示窗口", "Show Window"), null, (s, e) => ShowFromTray());
             _trayExitItem = new ToolStripMenuItem(T("退出", "Exit"), null, (s, e) =>
             {
@@ -1817,6 +1831,8 @@ namespace ValoStretchHelper
                 RebuildTrayPresetsMenu();
             };
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(_trayCheckItem);
+            menu.Items.Add(_trayGuideItem);
             menu.Items.Add(_trayShowItem);
             menu.Items.Add(_trayExitItem);
 
@@ -1902,14 +1918,16 @@ namespace ValoStretchHelper
             }
 
             var maxMode = DisplayManager.GetMaxPhysicalMode(dev);
-            if (maxMode != null && maxMode.Height < 1440)
+            if (maxMode != null && maxMode.Height < 1440 && !DisplayManager.IsUltrawide(maxMode.Width, maxMode.Height))
             {
                 if (targetItems.Count > 0) targetItems.Add(new ToolStripSeparator());
-                var highResRef = new ToolStripMenuItem(T("2K / 4K 屏幕推荐参考", "2K / 4K Display Reference"));
+                var highResRef = new ToolStripMenuItem(T("2K / 4K / 带鱼屏推荐参考", "2K / 4K / Ultrawide Reference"));
                 highResRef.DropDownItems.Add(new ToolStripMenuItem("[2K 4:3]  2096×1440 → 1920×1440") { Enabled = false });
                 highResRef.DropDownItems.Add(new ToolStripMenuItem("[2K 5:4]  2096×1440 → 1800×1440") { Enabled = false });
                 highResRef.DropDownItems.Add(new ToolStripMenuItem("[2.5K 16:10]  2324×1600 → 2132×1600") { Enabled = false });
                 highResRef.DropDownItems.Add(new ToolStripMenuItem("[4K 4:3]  3136×2160 → 2880×2160") { Enabled = false });
+                highResRef.DropDownItems.Add(new ToolStripMenuItem(T("[带鱼 1440P]  2560×1440 (免二段) / 2096→1920", "[UW 1440p]  2560×1440 (1-Step) / 2096→1920")) { Enabled = false });
+                highResRef.DropDownItems.Add(new ToolStripMenuItem(T("[带鱼 1080P]  1920×1080 (免二段) / 1568→1440", "[UW 1080p]  1920×1080 (1-Step) / 1568→1440")) { Enabled = false });
                 targetItems.Add(highResRef);
             }
         }
@@ -1922,9 +1940,13 @@ namespace ValoStretchHelper
             _config.StretchHeight = sh;
             _config.Save();
             UpdateLogTimerState();
+            RecalculateIniLockState();
+            UpdateLockIniButton();
             RefreshAllStates(false);
-            string msg = T("方案已切换：", "Preset: ") + label;
-            if (Visible) ShowToast(msg);
+            string msg = _iniNeedsResSync
+                ? T("方案已切，建议点「更新配置」防画面裁切", "Preset changed — click Sync Config to prevent cropping")
+                : (T("方案已切换：", "Preset: ") + label);
+            if (Visible) ShowToast(msg, _iniNeedsResSync);
             else if (_trayIcon != null) _trayIcon.ShowBalloonTip(1400, "ValoStretch", msg, ToolTipIcon.None);
         }
 
@@ -1955,13 +1977,170 @@ namespace ValoStretchHelper
             RefreshExternalStatesAsync();
         }
 
+        private void OpenSetupCheckDialog()
+        {
+            using (var dlg = new SetupCheckForm(
+                _config,
+                _customGameRoot,
+                GetActiveDisplayDevice,
+                OnLockIniClicked,
+                anchor => OnMonitorChipClicked(anchor),
+                OnLocateLogClicked,
+                ApplyQuickPreset,
+                OpenVisualGuide))
+            {
+                dlg.ShowDialog(this);
+            }
+            RefreshAllStates(true);
+            ScheduleBackgroundTrim();
+        }
+
+        private void OpenVisualGuide()
+        {
+            try
+            {
+                string dev = GetActiveDisplayDevice();
+                var phys = DisplayManager.GetMaxPhysicalMode(dev);
+                var gpu = DisplayManager.GetDisplayGpuInfo(dev);
+                int w = phys != null ? phys.Width : 1920;
+                int h = phys != null ? phys.Height : 1080;
+                int hz = phys != null ? phys.RefreshRate : 60;
+                bool isUw = DisplayManager.IsUltrawide(w, h);
+                bool multi = false;
+                try { multi = Screen.AllScreens.Length > 1; } catch { }
+                int dpi = (int)Math.Round(UiScale.Factor * 100f);
+
+                string gpuCode = "nv";
+                if (gpu != null && string.Equals(gpu.ActiveVendor, "AMD", StringComparison.OrdinalIgnoreCase)) gpuCode = "amd";
+                else if (gpu != null && string.Equals(gpu.ActiveVendor, "Intel", StringComparison.OrdinalIgnoreCase)) gpuCode = "intel";
+                int hybridFlag = (gpu != null && gpu.IsHybridGraphics) ? 1 : 0;
+
+                string tier = isUw
+                    ? (h >= 1600 ? "uw1600" : (h >= 1440 ? "uw1440" : "uw1080"))
+                    : (h >= 2160 ? "4k" : (h == 1600 ? "25k" : (h >= 1440 ? "2k" : (h >= 1080 ? "1080p" : "classic"))));
+
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string parentDir = Directory.GetParent(baseDir.TrimEnd('\\', '/')) != null
+                    ? Directory.GetParent(baseDir.TrimEnd('\\', '/')).FullName : "";
+                string[] localCands = new[]
+                {
+                    Path.Combine(baseDir, "使用教程（双击打开）.html"),
+                    Path.Combine(parentDir, "使用教程（双击打开）.html"),
+                    _config != null ? _config.GuideHtmlPath : null
+                };
+
+                for (int i = 0; i < localCands.Length; i++)
+                {
+                    string cand = localCands[i];
+                    if (string.IsNullOrEmpty(cand) || !File.Exists(cand)) continue;
+                    string candDir = Path.GetDirectoryName(cand);
+                    if (!string.IsNullOrEmpty(candDir) && Directory.Exists(Path.Combine(candDir, "assets")))
+                    {
+                        string uri = new Uri(cand).AbsoluteUri + string.Format(
+                            "#gpu={0}&hybrid={1}&tier={2}&w={3}&h={4}&hz={5}&multi={6}&dpi={7}&lang={8}",
+                            gpuCode, hybridFlag, tier, w, h, hz, multi ? 1 : 0, dpi, I18n.IsEnglish ? "en" : "zh");
+                        if (TryOpenUrlInDefaultBrowser(uri)) return;
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = cand,
+                            UseShellExecute = true
+                        });
+                        return;
+                    }
+                }
+
+                // 在线回退：按当前显卡自动定位到 GitHub 对应章节
+                string onlineUrl;
+                if (I18n.IsEnglish)
+                {
+                    string anchor = hybridFlag == 1 ? "#hybrid-graphics-laptops-amd-igpu-output--nvidia-dgpu--intel-igpu--nvidia-dgpu"
+                        : (gpuCode == "intel" ? "#intel-integrated-graphics--intel-arc"
+                        : (gpuCode == "amd" ? "#amd-radeon" : "#2-enable-gpu-full-screen-scaling-required"));
+                    onlineUrl = "https://github.com/d3m0nz0317-sudo/ValoStretch/blob/main/docs/GUIDE_EN.md" + anchor;
+                }
+                else
+                {
+                    string anchor = hybridFlag == 1 ? "#4-混合显卡笔记本重点amd-核显默认输出--nvidia-独显游戏渲染--intel-核显--n-卡"
+                        : (gpuCode == "intel" ? "#3-intel-核显--intel-arc-独显"
+                        : (gpuCode == "amd" ? "#2-amd-显卡" : "#二显卡驱动全屏缩放设置必须先开"));
+                    onlineUrl = "https://github.com/d3m0nz0317-sudo/ValoStretch/blob/main/docs/GUIDE_ZH.md" + anchor;
+                }
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = onlineUrl,
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        }
+
+        private static bool TryOpenUrlInDefaultBrowser(string uri)
+        {
+            try
+            {
+                string progId = null;
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", false))
+                {
+                    if (k != null) progId = k.GetValue("ProgId") as string;
+                }
+                if (string.IsNullOrEmpty(progId)) return false;
+
+                string cmd = null;
+                using (var k = Registry.ClassesRoot.OpenSubKey(progId + @"\shell\open\command", false))
+                {
+                    if (k != null) cmd = k.GetValue(null) as string;
+                }
+                if (string.IsNullOrEmpty(cmd)) return false;
+
+                string exePath;
+                if (cmd.StartsWith("\""))
+                {
+                    int endQ = cmd.IndexOf('"', 1);
+                    if (endQ <= 1) return false;
+                    exePath = cmd.Substring(1, endQ - 1);
+                }
+                else
+                {
+                    int sp = cmd.IndexOf(' ');
+                    exePath = sp > 0 ? cmd.Substring(0, sp) : cmd;
+                }
+                if (!File.Exists(exePath)) return false;
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = "\"" + uri + "\"",
+                    UseShellExecute = false
+                });
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private void UpdateSetupCheckChip()
+        {
+            if (_btnCheck == null) return;
+            bool monDisabled = false;
+            for (int i = 0; i < _pnpMonitors.Count; i++)
+            {
+                if (!_pnpMonitors[i].IsEnabled) { monDisabled = true; break; }
+            }
+            bool ready = _iniAllLocked && !_iniNeedsResSync && monDisabled;
+            _btnCheck.Text = ready ? T("已就绪", "Ready") : T("配置体检", "Setup Check");
+            _btnCheck.DotColor = ready ? AccentGreen : AccentAmber;
+            _btnCheck.Invalidate();
+        }
+
         private static void TrimMemoryWorkingSet()
         {
             try
             {
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
                 GC.WaitForPendingFinalizers();
-                SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+                IntPtr proc = GetCurrentProcess();
+                bool ok = false;
+                try { ok = K32EmptyWorkingSet(proc); } catch { }
+                if (!ok) SetProcessWorkingSetSize(proc, new IntPtr(-1), new IntPtr(-1));
             }
             catch { }
         }
@@ -2127,10 +2306,18 @@ namespace ValoStretchHelper
             {
                 var monitors = MonitorDeviceHelper.QueryMonitors();
                 var inis = ValorantConfigHelper.FindConfigFiles(customRoot, savedHint);
+                int bw = _config != null ? _config.BridgeWidth : 0;
+                int bh = _config != null ? _config.BridgeHeight : 0;
                 int lockedCount = 0;
+                bool needsSync = false;
                 for (int i = 0; i < inis.Count; i++)
                 {
-                    if (ValorantConfigHelper.Inspect(inis[i]).IsLockedForStretch) lockedCount++;
+                    var info = ValorantConfigHelper.Inspect(inis[i]);
+                    if (info.IsLockedForStretch)
+                    {
+                        lockedCount++;
+                        if (!info.MatchesBridgeResolution(bw, bh)) needsSync = true;
+                    }
                 }
                 bool allLocked = inis.Count > 0 && lockedCount == inis.Count;
                 LauncherBindStatus bindStatus = needBindStatus ? LauncherBinder.GetStatus() : null;
@@ -2144,9 +2331,11 @@ namespace ValoStretchHelper
                         _pnpMonitors = monitors;
                         _iniFiles = inis;
                         _iniAllLocked = allLocked;
+                        _iniNeedsResSync = allLocked && needsSync;
                         if (inis.Count > 0) RememberSavedDirHintFromIni(inis[0]);
                         UpdateLockIniButton();
                         UpdateMonitorChip();
+                        UpdateSetupCheckChip();
                         if (bindStatus != null && _btnBindLauncher != null)
                         {
                             ApplyBindLauncherButtonState(bindStatus.IsBound);
@@ -2298,33 +2487,26 @@ namespace ValoStretchHelper
 
         private void UpdateLockIniButton()
         {
-            if (_btnLockIni == null) return;
-            if (_iniFiles.Count == 0)
-            {
-                _btnLockIni.Text = T("定位配置", "Locate INI");
-                _btnLockIni.DotColor = TextDim;
-            }
-            else if (_iniAllLocked)
-            {
-                _btnLockIni.Text = T("配置已锁", "Config Locked");
-                _btnLockIni.DotColor = AccentGreen;
-            }
-            else
-            {
-                _btnLockIni.Text = T("锁定配置", "Lock Config");
-                _btnLockIni.DotColor = AccentAmber;
-            }
-            _btnLockIni.Invalidate();
+            UpdateSetupCheckChip();
         }
 
         private void RecalculateIniLockState()
         {
             int locked = 0;
+            bool needsSync = false;
+            int bw = _config != null ? _config.BridgeWidth : 0;
+            int bh = _config != null ? _config.BridgeHeight : 0;
             for (int i = 0; i < _iniFiles.Count; i++)
             {
-                if (ValorantConfigHelper.Inspect(_iniFiles[i]).IsLockedForStretch) locked++;
+                var info = ValorantConfigHelper.Inspect(_iniFiles[i]);
+                if (info.IsLockedForStretch)
+                {
+                    locked++;
+                    if (!info.MatchesBridgeResolution(bw, bh)) needsSync = true;
+                }
             }
             _iniAllLocked = _iniFiles.Count > 0 && locked == _iniFiles.Count;
+            _iniNeedsResSync = _iniAllLocked && needsSync;
         }
 
         private void UpdateMonitorChip()
@@ -2365,12 +2547,12 @@ namespace ValoStretchHelper
             if (_btnBindLauncher == null) return;
             if (isBound)
             {
-                _btnBindLauncher.Text = T("已绑定启动器", "Launcher Bound");
+                _btnBindLauncher.Text = T("已绑启动", "Bound");
                 _btnBindLauncher.DotColor = AccentGreen;
             }
             else
             {
-                _btnBindLauncher.Text = T("绑定启动器", "Bind Launcher");
+                _btnBindLauncher.Text = T("绑启动器", "Bind");
                 _btnBindLauncher.DotColor = AccentAmber;
             }
             _btnBindLauncher.Invalidate();
@@ -2378,25 +2560,19 @@ namespace ValoStretchHelper
 
         private void UpdateModeButtons()
         {
-            if (_btnModeDual == null) return;
+            if (_btnMode882 == null) return;
             bool single = IsSingle882Mode();
-
-            _btnModeDual.Text = T("快速方案 ▾", "Presets ▾");
-            _btnModeDual.NormalColor = AccentBlue;
-            _btnModeDual.HoverColor = AccentBlueHover;
-            _btnModeDual.ForeColor = Color.White;
 
             string bridgeTag = (_config.BridgeHeight == 1080 || _config.BridgeHeight == 1440 || _config.BridgeHeight == 1600 || _config.BridgeHeight == 2160)
                 ? _config.BridgeWidth.ToString()
                 : _config.BridgeHeight.ToString();
             _btnMode882.Text = single
-                ? (T("单段 · 仅 ", "1-Step · ") + bridgeTag)
-                : T("切为仅引导直切", "Single-Step Mode");
-            _btnMode882.NormalColor = single ? AccentRed : BgInput;
-            _btnMode882.HoverColor = single ? AccentRedHover : Color.FromArgb(44, 52, 72);
-            _btnMode882.ForeColor = single ? Color.White : TextSecondary;
-
-            _btnModeDual.Invalidate();
+                ? string.Format(T("当前：单段直切 ({0}) · 点此恢复两段", "Mode: 1-Step ({0}) · Click for 2-Step"), bridgeTag)
+                : T("当前：两段自动拉伸 · 点此切为单段直切", "Mode: 2-Step Auto · Click for 1-Step");
+            _btnMode882.NormalColor = single ? Color.FromArgb(62, 28, 38) : BgInput;
+            _btnMode882.HoverColor = single ? Color.FromArgb(84, 36, 48) : Color.FromArgb(44, 52, 72);
+            _btnMode882.BorderLineColor = single ? AccentRed : BorderSubtle;
+            _btnMode882.ForeColor = single ? Color.FromArgb(254, 205, 211) : TextSecondary;
             _btnMode882.Invalidate();
         }
 
@@ -2792,7 +2968,7 @@ namespace ValoStretchHelper
                 : T("无备份可还原", "No backup to restore"), ok == 0);
         }
 
-        private void OnMonitorChipClicked()
+        private void OnMonitorChipClicked(Control anchor = null)
         {
             _pnpMonitors = MonitorDeviceHelper.QueryMonitors();
             if (_pnpMonitors.Count == 0)
@@ -2807,6 +2983,7 @@ namespace ValoStretchHelper
                 return;
             }
 
+            Control host = anchor ?? _btnMonitorChip;
             var menu = CreateDarkMenu();
             foreach (var mon in _pnpMonitors)
             {
@@ -2817,7 +2994,7 @@ namespace ValoStretchHelper
                 menu.Items.Add(item);
             }
             menu.Closed += (s, e) => BeginInvoke(new Action(() => menu.Dispose()));
-            menu.Show(_btnMonitorChip, new Point(0, _btnMonitorChip.Height));
+            menu.Show(host, new Point(0, host.Height));
         }
 
         private async void ToggleMonitorDevice(MonitorDeviceInfo m)
@@ -2835,6 +3012,11 @@ namespace ValoStretchHelper
         private async void PollTimer_Tick(object sender, EventArgs e)
         {
             var suite = ProcessWatcher.QuerySuiteState();
+            if (!_firstPollTrimScheduled)
+            {
+                _firstPollTrimScheduled = true;
+                if (!Visible) ScheduleBackgroundTrim();
+            }
             bool gameRunning = suite.GameRunning;
             bool suiteAlive = suite.GameRunning || suite.LauncherRunning;
 
@@ -2847,6 +3029,7 @@ namespace ValoStretchHelper
             if (gameRunning != _valorantRunning)
             {
                 _valorantRunning = gameRunning;
+                if (_pollTimer != null) _pollTimer.Interval = _valorantRunning ? 2500 : 3500;
                 if (!_valorantRunning)
                 {
                     _currentFlow = GameFlowState.None;

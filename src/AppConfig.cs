@@ -20,6 +20,7 @@ namespace ValoStretchHelper
         public string Language { get; set; }
         public string TargetDisplayDevice { get; set; }
         public string SavedDirHint { get; set; }
+        public string GuideHtmlPath { get; set; }
         public int BridgeWidth { get; set; }
         public int BridgeHeight { get; set; }
         public int StretchWidth { get; set; }
@@ -48,6 +49,7 @@ namespace ValoStretchHelper
             Language = "auto";
             TargetDisplayDevice = "";
             SavedDirHint = "";
+            GuideHtmlPath = "";
             BridgeWidth = 1280;
             BridgeHeight = 882;
             StretchWidth = 1280;
@@ -107,6 +109,7 @@ namespace ValoStretchHelper
                     cfg.Language = ReadString(map, "Language", cfg.Language);
                     cfg.TargetDisplayDevice = ReadString(map, "TargetDisplayDevice", cfg.TargetDisplayDevice);
                     cfg.SavedDirHint = ReadString(map, "SavedDirHint", cfg.SavedDirHint);
+                    cfg.GuideHtmlPath = ReadString(map, "GuideHtmlPath", cfg.GuideHtmlPath);
                     cfg.BridgeWidth = ReadInt(map, "BridgeWidth", cfg.BridgeWidth);
                     cfg.BridgeHeight = ReadInt(map, "BridgeHeight", cfg.BridgeHeight);
                     cfg.StretchWidth = ReadInt(map, "StretchWidth", cfg.StretchWidth);
@@ -179,6 +182,7 @@ namespace ValoStretchHelper
             sb.AppendLine("Language=" + (string.IsNullOrWhiteSpace(Language) ? "auto" : Language));
             sb.AppendLine("TargetDisplayDevice=" + (TargetDisplayDevice ?? ""));
             sb.AppendLine("SavedDirHint=" + (SavedDirHint ?? ""));
+            if (!string.IsNullOrWhiteSpace(GuideHtmlPath)) sb.AppendLine("GuideHtmlPath=" + GuideHtmlPath);
             sb.AppendLine("BridgeWidth=" + BridgeWidth);
             sb.AppendLine("BridgeHeight=" + BridgeHeight);
             sb.AppendLine("StretchWidth=" + StretchWidth);
