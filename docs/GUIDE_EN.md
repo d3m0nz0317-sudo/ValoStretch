@@ -1,4 +1,6 @@
-# ValoStretch v4.4 — Full Visual Setup Guide (English)
+# ValoStretch v4.5 — Full Visual Setup Guide (English)
+
+> **Tip:** Click **`● Setup Check`** in the bottom bar → **Open Visual Guide** (or tray right-click → Visual Guide) and ValoStretch automatically detects your GPU vendor, hybrid laptop setup, monitor tier (including Ultrawide), multi-monitor layout, and Windows DPI to highlight **the exact steps for your PC** in your browser! You can also double-click **`使用教程（双击打开）.html`** in the extracted folder directly.
 
 > If you play VALORANT (Global / Riot Client or CN WeGame) on true stretched 4:3 / 5:4 (e.g. `1280×960`, `1440×1080`, `1920×1440`), this guide walks you through a **one-time 5-minute setup** so you never have to manually toggle back to `1280×882` / `1568×1080` between matches again.
 
@@ -11,25 +13,29 @@
 - [3. Add Custom Resolutions (1080p / 1440p / 1600p / 4K Chart)](#3-add-custom-resolutions-1080p--1440p--1600p--4k-chart)
 - [4. First-Time App Setup (4 Simple Steps)](#4-first-time-app-setup-4-simple-steps)
 - [5. Daily Automatic Workflow & Hotkeys](#5-daily-automatic-workflow--hotkeys)
-- [6. Laptop + External Monitor Checklist](#6-laptop--external-monitor-checklist)
+- [6. External Monitor & Lobby / In-Match Detection Checklist](#6-external-monitor--lobby--in-match-detection-checklist)
 - [7. FAQ & Anti-Cheat Safety Transparency](#7-faq--anti-cheat-safety-transparency)
 
 ---
 
 ## 1. Download & Install
 
-1. Download `ValoStretch_v4.4.zip` from the **[Latest Release](https://github.com/d3m0nz0317-sudo/ValoStretch/releases/latest)**.
+1. Download `ValoStretch_v4.5.zip` from the **[Latest Release](https://github.com/d3m0nz0317-sudo/ValoStretch/releases/latest)**.
 2. **Extract the entire zip** to a normal folder first, then run `ValoStretchSetup.exe`.
    - If Windows SmartScreen pops up ("Windows protected your PC"), click **More info → Run anyway** (standard for unsigned open-source indie tools; you can also inspect every line under `src/` and compile locally via `src/build.ps1`).
 3. Use the graphical setup wizard (switch EN / 中文 at the top right):
 
 ![Graphical Setup Wizard](../assets/setup-bilingual.png)
 
+4. Launch `ValoStretch` and click **`● Setup Check`** in the bottom bar to run the built-in **6-Point Setup Check** (GPU scaling hint, full-Hz resolution health, `GameUserSettings.ini` lock & crop-sync, PnP monitor status, match log channel, and High-DPI corner-crop check) with 1-click fixes:
+
+![6-Point Setup Diagnostics](../assets/setup-check-bilingual.png)
+
 **What each option does:**
 - **Stretched Resolution Health Check**: Scans your monitor on startup and shows whether common stretched modes are created and running at your monitor's max refresh rate.
 - **Build locally from source** *(recommended)*: Compiles `ValoStretchHelper.exe` natively on your machine from `src/` using built-in Windows `csc.exe` — no download zone flag, fewer SmartScreen prompts.
 - **Bind desktop shortcut: VALORANT** *(recommended)*: Links your desktop VALORANT shortcut (the original `.lnk` is safely backed up and restored automatically on uninstall). Launching VALORANT silently starts ValoStretch in the system tray and exits automatically once both the game and launcher close.
-- Click **Install** (or **Update Install**). Total disk footprint in `%LocalAppData%\ValoStretchHelper` is roughly **184 KB (0.18 MB)**.
+- Click **Install** (or **Update Install**). Total disk footprint in `%LocalAppData%\ValoStretchHelper` is roughly **202 KB**.
 
 ---
 
@@ -50,12 +56,20 @@ Without full-screen scaling, 4:3 resolutions will show black bars on the left an
 2. Go to **Gaming → Display** (select your gaming monitor).
 3. Turn on **GPU Scaling** and set **Scaling Mode** to **Full panel**.
 
-### Optimus / Hybrid Graphics Laptops (Internal Screen Only)
-- If the Display tab is hidden in NVIDIA Control Panel, open **Intel Graphics Command Center** → **Display → General → Scale** → set to **Stretched** (or enable **Discrete GPU / MUX Switch** in BIOS / manufacturer software for lower latency and full NVIDIA display controls).
+### Intel Integrated Graphics / Intel Arc
+1. Open **Intel Graphics Command Center** (or **Intel Graphics Software**) → **Display → General → Scale** → set to **Stretched**.
+   - If the Scale option is hidden at native resolution, temporarily switch Windows to a lower mode (e.g. `1280×720`), set Scale to **Stretched**, then switch back to native.
+2. To add custom stretched modes on Intel GPUs, use **CRU (Custom Resolution Utility)** (add your Bridge & Target resolutions at max Hz under Detailed/Standard resolutions, click OK, and run `restart64.exe`).
+3. ValoStretch v4.5 automatically passes Win32 `DMDFO_STRETCH` on stretched switches so Intel & AMD iGPUs stretch full-panel cleanly.
+
+### Hybrid Graphics Laptops (AMD iGPU Output + NVIDIA dGPU / Intel iGPU + NVIDIA dGPU)
+> **Key rule**: In hybrid mode, the **integrated GPU wired to the display (AMD Radeon iGPU or Intel iGPU)** controls full-screen scaling and custom modes — even while NVIDIA RTX renders VALORANT. That is why NVIDIA Control Panel hides the Display tab or ignores scaling changes on hybrid laptops.
+
+- **AMD iGPU Output + NVIDIA dGPU Rendering**: Configure **GPU Scaling + Full Panel** and custom resolutions inside **AMD Software** (or CRU). ValoStretch v4.5 automatically routes Digital Vibrance per display (AMD ADL for the iGPU display, NVIDIA NvAPI for any dGPU-wired external monitor).
+- **Intel iGPU Output + NVIDIA dGPU Rendering**: Set **Stretched** in Intel Graphics Command Center and add custom modes via CRU (or enable **Discrete GPU / MUX Switch** in BIOS / OEM software for lower latency and direct NVIDIA display control).
 
 ### Laptops with an External High-Refresh Monitor
-- Connect the monitor to a **dGPU-wired port** (usually USB-C/DisplayPort or direct HDMI). Select the external monitor in NVIDIA Control Panel and apply **Full-screen + GPU scaling + Override** specifically to that display.
-- In Windows Display Settings, the external monitor can be either your Primary or Extended display — ValoStretch v4.3 automatically tracks whichever screen VALORANT is rendered on.
+- Check the display vendor tag shown in ValoStretch Setup or the `More ▾ → Screen` dropdown (`NVIDIA` / `AMD` / `Intel`), then configure scaling and custom resolutions in that exact vendor's driver panel.
 
 ---
 
@@ -67,6 +81,9 @@ VALORANT natively keeps **Windowed Fullscreen → Fill** enabled only when the d
 
 | Native Display Tier | Bridge (Lobby / Fill-safe) | Target (In-Match Stretched) | Aspect | Notes |
 | :--- | :--- | :--- | :--- | :--- |
+| **Ultrawide 1440p (`3440×1440` / `5120×1440`)** | `2560×1440` or `2096×1440` | `2560×1440` (1-Step) / `1920×1440` | 16:9 / 4:3 | `2560×1440` is usually built-in (1-step stretched on 21:9); use `2096/2560 → 1920×1440` for wider 4:3 |
+| **Ultrawide 1080p (`2560×1080` / `3840×1080`)** | `1920×1080` or `1568×1080` | `1920×1080` (1-Step) / `1440×1080` | 16:9 / 4:3 | `1920×1080` stretches full-panel on 21:9 with zero custom modes |
+| **Ultrawide 1600p (`3840×1600`)** | `2560×1600` or `2324×1600` | `2560×1600` (1-Step) / `2132×1600` | 16:10 / 4:3 | Full vertical resolution for 1600p ultrawides |
 | **1080p (`1920×1080`)** | `1568×1080` | `1440×1080` / `1350×1080` | 4:3 / 5:4 | Best clarity & fastest switch on 1080p |
 | **1440p (`2560×1440`)** | `2096×1440` | `1920×1440` / `1800×1440` | 4:3 / 5:4 | Sharp native vertical pixels on 2K |
 | **1600p (`2560×1600`)** | `2324×1600` | `2132×1600` | 4:3 | Full vertical height for 16:10 laptops |
@@ -134,6 +151,14 @@ If you previously experienced lobby or match transitions not triggering (forcing
 
 ## 7. FAQ & Anti-Cheat Safety Transparency
 
+### Why does VALORANT only show the top-left corner / appear zoomed in and cropped?
+This happens most often on **high-DPI laptops (125%–200% Windows scaling)**, **ultrawide monitors**, or **hybrid/integrated GPUs**. Fix it in 3 quick steps:
+1. **Sync Config Lock**: Close VALORANT, open ValoStretch v4.5, and click **Sync Config / Lock Config** if amber — v4.5 fills in any missing video keys, updates stale high-res dimensions to match your current preset, and resets `WindowPosX/Y=0`.
+2. **Override High-DPI Scaling (Most Common Fix)**:
+   - Right-click `...\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe` → **Properties → Compatibility → Change high DPI settings**;
+   - Check **Override high DPI scaling behavior** and set **Scaling performed by** to **Application** → OK → Apply.
+3. **Disable Virtual Super Resolution (AMD VSR / NVIDIA DSR)** and verify full-panel scaling is enabled in the **actual display-driving GPU panel** (AMD Software or Intel Graphics Command Center on hybrid laptops).
+
 ### Will this get me banned (Vanguard / ACE)?
 **No.** ValoStretch is 100% open-source (`src/`), auditable, and strictly zero-intrusion:
 - **Zero `OpenProcess` calls**, zero memory reads/writes, zero DLL injection;
@@ -150,7 +175,7 @@ If you previously experienced lobby or match transitions not triggering (forcing
 ### Does it impact FPS or input latency?
 **No.**
 - Runs at `BelowNormal` CPU priority and never competes with VALORANT;
-- Silent tray boot uses **Zero-UI lazy loading** (no window controls, no fonts, no `System.Core`, no `Regex` engine loaded) at ~**3.8 MB** working set and **184 KB** disk size;
+- Silent tray boot uses **Zero-UI lazy loading** (no window controls, no fonts, no `System.Core`, no `Regex` engine) + post-JIT `K32EmptyWorkingSet`, holding steady at **`~1 MB` working set** and **202 KB** binary size (`80 KB` Setup);
 - Idle match-log polling takes **~0.009 ms per check** with **0 GC allocations** (`< 0.01%` CPU).
 
 ### How do I completely uninstall and revert everything?
