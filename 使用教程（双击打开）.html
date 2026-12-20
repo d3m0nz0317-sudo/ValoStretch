@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ValoStretch v4.5 使用教程 · Visual Setup Guide</title>
+<style>
+:root{--bg:#0b0e15;--card:#131824;--card2:#1a2132;--bd:#273147;--txt:#e6edf7;--sub:#96a6c2;--blue:#3b82f6;--green:#10b981;--amber:#f59e0b;--red:#f43f5e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;line-height:1.68}
+a{color:#60a5fa;text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 20px 72px}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;background:var(--card);border:1px solid var(--bd);border-radius:16px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand h1{margin:0;font-size:21px;letter-spacing:.2px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#1e293b;color:#93c5fd;border:1px solid #334155}
+.pill.g{color:#34d399;border-color:#065f46;background:#062c22}
+.lang-btn{background:var(--blue);color:#fff;border:0;border-radius:9px;padding:8px 16px;font-weight:700;cursor:pointer;font-size:13px}
+.lang-btn:hover{background:#2563eb}
+.nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:24px}
+.nav a{display:block;padding:12px 14px;background:var(--card);border:1px solid var(--bd);border-radius:12px;color:var(--txt);font-weight:600;font-size:14px;transition:.15s}
+.nav a span{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
+.nav a:hover{border-color:var(--blue);background:var(--card2);text-decoration:none}
+.sec{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:22px 24px;margin-bottom:20px}
+.sec h2{margin:0 0 14px;font-size:18px;display:flex;align-items:center;gap:10px}
+.num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:rgba(59,130,246,.18);color:#60a5fa;font-size:13px;font-weight:800}
+.sec h3{margin:18px 0 8px;font-size:15px;color:#bfdbfe}
+p,li{color:#cbd5e1;font-size:14px}
+ol,ul{padding-left:20px;margin:8px 0}
+li{margin-bottom:6px}
+code{background:#0f172a;border:1px solid #243046;color:#93c5fd;padding:1px 6px;border-radius:5px;font-family:Consolas,monospace;font-size:13px}
+.imgbox{margin:14px 0;text-align:center}
+.imgbox img{max-width:100%;border-radius:12px;border:1px solid var(--bd);display:block;margin:0 auto}
+.tip{padding:12px 15px;border-radius:10px;margin:12px 0;font-size:13.5px;border-left:4px solid var(--blue);background:rgba(59,130,246,.1)}
+.tip.warn{border-color:var(--amber);background:rgba(245,158,11,.1);color:#fde68a}
+.tip.ok{border-color:var(--green);background:rgba(16,185,129,.1);color:#a7f3d0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+.tab{background:var(--card2);color:var(--sub);border:1px solid var(--bd);border-radius:9px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:700}
+.tab.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.panel{display:none;background:#0e131e;border:1px solid var(--bd);border-radius:12px;padding:16px 18px}
+.panel.active{display:block}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th,td{padding:10px 12px;border-bottom:1px solid #20293d;text-align:left}
+th{color:#93c5fd;background:#0e131e}
+tr:hover td{background:rgba(255,255,255,.02)}
+.faq{border:1px solid var(--bd);border-radius:11px;margin-bottom:10px;background:#0e131e;overflow:hidden}
+.faq summary{padding:13px 16px;font-weight:700;cursor:pointer;color:#f1f5f9;font-size:14px}
+.faq summary:hover{background:rgba(59,130,246,.08)}
+.faq .body{padding:0 16px 14px;border-top:1px solid #1e273a}
+.en{display:none}
+body.lang-en .zh{display:none}
+body.lang-en .en{display:block}
+body.lang-en span.en,body.lang-en a.en{display:inline}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:10px}
+.mini{background:#0e131e;border:1px solid var(--bd);border-radius:11px;padding:13px 15px}
+.mini b{color:#f8fafc;display:block;margin-bottom:4px;font-size:14px}
+.hwcard{background:linear-gradient(135deg,#111d36 0%,#121a2b 100%);border:1px solid #2b4c8c;border-radius:14px;padding:16px 20px;margin-bottom:20px}
+.hwcard h3{margin:0 0 8px;font-size:15.5px;color:#93c5fd;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hwcard .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.hwcard .tag{background:#1b2844;border:1px solid #334e80;color:#dbeafe;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.hwcard .tag.warn{background:rgba(245,158,11,.15);border-color:#b45309;color:#fde68a}
+.hwcard .steps{margin:6px 0 0;padding-left:18px}
+.hwcard .steps li{color:#e2e8f0;font-size:13.5px;margin-bottom:5px}
+.hwbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.hwbar select{background:#0d1320;color:#e6edf7;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:13px}
+tr.rec-row td{background:rgba(16,185,129,.14)!important;color:#ecfdf5;font-weight:600}
+tr.rec-row td:first-child::after{content:" ★ 推荐你的屏幕";color:#34d399;font-size:12px;margin-left:6px}
+body.lang-en tr.rec-row td:first-child::after{content:" ★ Recommended"}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <div>
+        <h1>ValoStretch <span class="pill">v4.5</span> <span class="pill g zh">202 KB · 后台仅 ~1 MB 内存</span><span class="pill g en">202 KB · ~1 MB Idle RAM</span></h1>
+        <div style="font-size:13px;color:var(--sub);margin-top:4px">
+          <span class="zh">无畏契约全自动真拉伸工具 · 详细离线图文手册（支持核显 / 混合显卡 / 带鱼屏 / 外接屏）</span>
+          <span class="en">Automatic True Stretched Tool for VALORANT · Complete Offline Visual Setup Guide</span>
+        </div>
+      </div>
+    </div>
+    <button class="lang-btn" onclick="toggleLang()" id="btnLang">Switch to English</button>
+  </div>
+
+  <!-- 自动硬件匹配专属卡片 -->
+  <div class="hwcard" id="hwCard">
+    <h3 id="hwTitle"><span class="zh">🎯 选一下你的显卡和屏幕，立刻只看你的专属步骤（从软件「配置体检」点开可全自动识别）</span><span class="en">🎯 Pick your GPU &amp; Display for tailored steps (auto-detected when opened from the app)</span></h3>
+    <div class="tags" id="hwTags" style="display:none"></div>
+    <ul class="steps" id="hwSteps" style="display:none"></ul>
+    <div class="hwbar" id="hwPicker">
+      <select id="selGpu" onchange="applyManualHw()">
+        <option value="nv">NVIDIA 独显 / 独显直连</option>
+        <option value="amd">AMD 显卡 / 混合本 (A核显输出 + N独显)</option>
+        <option value="intel">Intel 核显 / Arc / 混合本 (I核显 + N独显)</option>
+      </select>
+      <select id="selTier" onchange="applyManualHw()">
+        <option value="1080p">1080P (1920×1080)</option>
+        <option value="2k">2K (2560×1440)</option>
+        <option value="25k">2.5K 16:10 (2560×1600)</option>
+        <option value="4k">4K (3840×2160)</option>
+        <option value="uw1440">带鱼屏 1440P (3440×1440 / 5120×1440)</option>
+        <option value="uw1080">带鱼屏 1080P (2560×1080 / 3840×1080)</option>
+        <option value="uw1600">带鱼屏 1600P (3840×1600)</option>
+      </select>
+      <label style="font-size:13px;color:#cbd5e1;cursor:pointer"><input type="checkbox" id="chkMulti" onchange="applyManualHw()"> <span class="zh">双屏 / 外接显示器</span><span class="en">External Monitor</span></label>
+      <label style="font-size:13px;color:#cbd5e1;cursor:pointer"><input type="checkbox" id="chkDpi" onchange="applyManualHw()"> <span class="zh">系统缩放 &gt; 100%</span><span class="en">DPI &gt; 100%</span></label>
+    </div>
+  </div>
+
+  <!-- 快速导航 -->
+  <div class="nav">
+    <a href="#s1"><span class="zh">① 安装与 6 项一键体检</span><span class="en">1. Install &amp; 6-Point Check</span><span><span class="zh">先跑体检，缺啥点啥</span><span class="en">Run built-in diagnostics first</span></span></a>
+    <a href="#s2"><span class="zh">② 按你的显卡开全屏缩放</span><span class="en">2. GPU Full-Screen Scaling</span><span><span class="zh">N卡 / A卡 / Intel / 混合本</span><span class="en">NVIDIA / AMD / Intel / Hybrid</span></span></a>
+    <a href="#s3"><span class="zh">③ 添加分辨率与 CRU 教程</span><span class="en">3. Resolutions &amp; CRU</span><span><span class="zh">带鱼屏 / 1080P / 2K / 4K</span><span class="en">Ultrawide / 1080p / 2K / 4K</span></span></a>
+    <a href="#s4"><span class="zh">④ 游戏内设置与主界面</span><span class="en">4. In-Game &amp; App Setup</span><span><span class="zh">一次锁好，永不掉填充</span><span class="en">Lock once, never lose Fill</span></span></a>
+    <a href="#s5"><span class="zh">⑤ 五大常见问题秒修</span><span class="en">5. Troubleshooting FAQ</span><span><span class="zh">只显示角落 / 进局不切 / 防封</span><span class="en">Cropped corner / Missed match</span></span></a>
+  </div>
+
+  <!-- 第 1 步 -->
+  <div class="sec" id="s1">
+    <h2><span class="num">1</span><span class="zh">下载安装 &amp; 先点软件底栏「● 配置体检」（最省心！）</span><span class="en">Install &amp; Click Footer "● Setup Check" First</span></h2>
+    <div class="zh">
+      <ol>
+        <li>将压缩包<strong>完整解压</strong>到任意文件夹后，双击运行 <code>ValoStretchSetup.exe</code>。</li>
+        <li>如果 Windows 弹出蓝色提示「Windows 已保护你的电脑」，点左下角 <strong>「更多信息」→「仍要运行」</strong> 即可（个人开源免费软件未买商业证书；勾选默认的「现场原生编译」会直接用你系统自带的 <code>csc.exe</code> 从源码编译，后续打开无提示）。</li>
+        <li>安装向导顶部会自动识别你的<strong>显示器分辨率、最高刷新率与实际输出显卡（含混合显卡与带鱼屏标注）</strong>，保持默认勾选「绑定桌面图标：无畏契约」点 <strong>「开始安装」</strong>，2 秒完成。</li>
+        <li>打开桌面上的 <code>ValoStretch</code>，<strong>第一件事先点底栏里的「● 配置体检」按钮</strong>！软件会当场检查 6 个关键环节，哪一项没就绪会亮橙色，直接点右侧按钮一键修复即可。</li>
+      </ol>
+      <div class="tip ok">💡 <strong>为什么先点「体检」？</strong> 它会直接告诉你：你的屏幕实际归哪块显卡管缩放（混合本不会再改错显卡面板）、引导和目标分辨率有没有满刷、<code>GameUserSettings.ini</code> 有没有锁好、监视器禁没禁、对局日志是不是被设成只读、系统缩放会不会引发「只显示左上角一个角落」！</div>
+    </div>
+    <div class="en">
+      <ol>
+        <li><strong>Extract the entire zip</strong> to a normal folder, then double-click <code>ValoStretchSetup.exe</code>.</li>
+        <li>If Windows SmartScreen appears, click <strong>More info → Run anyway</strong>. Leaving <strong>Build locally from source</strong> checked compiles natively on your PC via Windows <code>csc.exe</code>.</li>
+        <li>The installer shows your monitor resolution, max Hz, and <strong>actual display-driving GPU</strong>. Click <strong>Install</strong> (~2 seconds).</li>
+        <li>Launch <code>ValoStretch</code> and click <strong>"● Setup Check"</strong> in the bottom bar first. It tests all 6 setup items and provides 1-click fixes right beside any amber warning.</li>
+      </ol>
+    </div>
+    <div class="imgbox"><img src="assets/setup-check-bilingual.png" alt="Setup Check"></div>
+    <div class="imgbox"><img src="assets/setup-bilingual.png" alt="Installer"></div>
+  </div>
+
+  <!-- 第 2 步：交互式分显卡教程 -->
+  <div class="sec" id="s2">
+    <h2><span class="num">2</span><span class="zh">按你的显卡开启「全屏拉伸缩放」（必做，否则有黑边或缩角）</span><span class="en">Enable Full-Screen GPU Scaling (Pick Your GPU)</span></h2>
+    <div class="tip warn">
+      <span class="zh">⚠️ <strong>混合显卡笔记本必看（如 AMD 核显 + NVIDIA 独显 / Intel 核显 + NVIDIA 独显）：</strong> 即使游戏由 NVIDIA RTX 独显渲染，<strong>负责把画面输出到屏幕并拉伸的，是连着屏幕的那块核显！</strong>请先看软件「体检 ①」显示的显卡名称，点下面对应的标签操作。</span>
+      <span class="en">⚠️ <strong>Hybrid Laptop Users (AMD/Intel iGPU + NVIDIA dGPU):</strong> Even when NVIDIA renders VALORANT, the <strong>iGPU wired to the panel</strong> controls full-screen scaling. Check Item #1 in Setup Check to see which GPU drives your screen, then pick the matching tab below.</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('nv',this)">NVIDIA 独显 / 独显直连</button>
+      <button class="tab" onclick="showTab('amd',this)">AMD 显卡 / 混合本 A核显+N独显</button>
+      <button class="tab" onclick="showTab('intel',this)">Intel 核显 / Arc / I核显+N独显</button>
+      <button class="tab" onclick="showTab('ext',this)">笔记本外接高刷显示器</button>
+    </div>
+
+    <div id="tab-nv" class="panel active">
+      <div class="zh">
+        <ol>
+          <li>桌面空白处右键 → 打开 <strong>NVIDIA 控制面板</strong>。</li>
+          <li>左侧选 <strong>显示 → 调整桌面尺寸和位置</strong>。</li>
+          <li>顶部选中你<strong>用来玩无畏契约的那一块显示器</strong>（多屏务必选对）。</li>
+          <li>缩放模式选 <strong>「全屏」</strong>。</li>
+          <li>「执行缩放的设备」选 <strong>「GPU」</strong>，并勾选下方 <strong>「覆盖由游戏和程序设置的缩放模式」</strong>。</li>
+          <li>点右下角 <strong>应用</strong>。另外检查左侧「管理 3D 设置」→ 把 <strong>DSR - 因数</strong> 设为 <strong>关闭</strong>（否则自定义分辨率按钮是灰的，且可能触发画面裁切）。</li>
+        </ol>
+      </div>
+      <div class="en">
+        <ol>
+          <li>Right-click desktop → <strong>NVIDIA Control Panel</strong> → <strong>Display → Adjust desktop size and position</strong>.</li>
+          <li>Select your exact gaming monitor at the top.</li>
+          <li>Choose <strong>Full-screen</strong>, set Perform scaling on to <strong>GPU</strong>, and check <strong>Override the scaling mode set by games and programs</strong> → Click <strong>Apply</strong>.</li>
+          <li>Under <strong>Manage 3D settings</strong>, turn <strong>DSR - Factors</strong> OFF (otherwise "Customize" is greyed out).</li>
+        </ol>
+      </div>
+    </div>
+
+    <div id="tab-amd" class="panel">
+      <div class="zh">
+        <p><strong>适用：</strong>纯 AMD 独显、AMD 核显、以及<strong>「默认 AMD 核显输出屏幕 + NVIDIA 独显游戏渲染」的锐龙混合本</strong>（拯救者 R9000P / 天选 / 魔霸未开独显直连等）。</p>
+        <ol>
+          <li>不要去 NVIDIA 控制面板找显示选项（混合模式下 N 卡改缩放无效！），请打开 <strong>AMD Software: Adrenalin Edition</strong>。</li>
+          <li>点击右上角齿轮（设置）→ 进入 <strong>显示器（Display）</strong>，选对玩游戏的那块屏。</li>
+          <li>开启 <strong>「GPU 缩放（GPU Scaling）」</strong>，把 <strong>「缩放模式（Scaling Mode）」</strong> 改为 <strong>「全面板（Full Panel）」</strong>。</li>
+          <li>关闭 <strong>「虚拟超级分辨率（VSR）」</strong>，防止虚拟 4K 导致切屏或退游画面显示不全。</li>
+          <li>（进阶可选）若你的锐龙本支持 <strong>独显直连（MUX Switch）</strong>，在品牌软件里切换为独显直连并重启后，即可直接走 NVIDIA 独显直连，延迟更低。</li>
+        </ol>
+      </div>
+      <div class="en">
+        <p><strong>Applies to:</strong> AMD Radeon dGPU/iGPU and <strong>Hybrid AMD iGPU Output + NVIDIA dGPU laptops</strong>.</p>
+        <ol>
+          <li>Open <strong>AMD Software: Adrenalin Edition</strong> (do NOT configure display scaling in NVIDIA Control Panel on hybrid output).</li>
+          <li>Go to <strong>Settings (Gear) → Display</strong> and select your gaming screen.</li>
+          <li>Enable <strong>GPU Scaling</strong> and set <strong>Scaling Mode</strong> to <strong>Full Panel</strong>.</li>
+          <li>Turn OFF <strong>Virtual Super Resolution (VSR)</strong> to prevent overshoot cropping.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div id="tab-intel" class="panel">
+      <div class="zh">
+        <p><strong>适用：</strong>Intel UHD / Iris Xe 核显、Intel Arc 独显、以及<strong>「Intel 核显输出 + NVIDIA 独显游戏渲染」的酷睿混合本</strong>。</p>
+        <ol>
+          <li>打开 <strong>Intel Graphics Command Center（英特尔显卡控制中心）</strong> 或新版 <strong>Intel Graphics Software</strong>。</li>
+          <li>进入 <strong>显示（Display）→ 常规（General）→ 缩放（Scale）</strong>，改为 <strong>「拉伸（Stretched）」</strong>。</li>
+          <li><strong>如果看不到「缩放」下拉框：</strong>先在 Windows 显示设置里把桌面临时切到一个较低的分辨率（比如 <code>1280×720</code>），再回英特尔显卡控制中心，<strong>「拉伸」</strong> 就会显示出来；选好保存后，再把 Windows 分辨率切回原生即可！</li>
+          <li>ValoStretch v4.5 在切分辨率时还会自动向驱动传递 Win32 <code>DMDFO_STRETCH</code> 强制拉伸标记，双重保证核显不留黑边。</li>
+          <li>自定义分辨率推荐用下面第 ③ 步里的开源免费工具 <strong>CRU</strong> 添加。</li>
+        </ol>
+      </div>
+      <div class="en">
+        <p><strong>Applies to:</strong> Intel UHD / Iris Xe / Arc GPUs and <strong>Intel iGPU + NVIDIA dGPU hybrid laptops</strong>.</p>
+        <ol>
+          <li>Open <strong>Intel Graphics Command Center</strong> (or Intel Graphics Software) → <strong>Display → General → Scale</strong> → select <strong>Stretched</strong>.</li>
+          <li>If the Scale option is hidden at native resolution, temporarily switch Windows to <code>1280×720</code>, change Scale to <strong>Stretched</strong>, then switch back to native.</li>
+          <li>Use <strong>CRU</strong> (see Section 3 below) to create custom stretched resolutions on Intel GPUs.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div id="tab-ext" class="panel">
+      <div class="zh">
+        <ol>
+          <li>尽量将外接高刷显示器插在笔记本<strong>直连独显的接口</strong>（通常是机身背部的 Type-C DP 口或独立 HDMI 口）。</li>
+          <li>把无畏契约切到外接屏显示，然后打开 ValoStretch 的 <strong>「设置 ▾ → 屏幕」</strong> 下拉框，查看外接屏后面标注的显卡厂商（如 <code>副屏 · 1920×1080 · NVIDIA</code>），然后去对应那块显卡面板里<strong>单独给外接屏</strong>开全屏拉伸和添加自定义分辨率！</li>
+          <li>ValoStretch 的「屏幕」选项保持默认 <strong>「自动（跟随游戏屏幕）」</strong> 即可，哪怕笔记本内屏是 2.5K、外接屏是 1080P，也能精准只切外接屏、退游只按外接屏原生分辨率恢复。</li>
+          <li>在点击「监视器 ▾」禁用即插即用监视器时，<strong>只禁用你用来玩无畏契约的那一块外接屏</strong>，不要禁用没用来打游戏的内屏。</li>
+        </ol>
+      </div>
+      <div class="en">
+        <ol>
+          <li>Plug your external monitor into a dGPU-wired USB-C/DP or HDMI port when available.</li>
+          <li>Check the GPU vendor tag next to your external display in ValoStretch (<code>More ▾ → Screen</code>), then enable Full-Screen scaling and add custom modes <strong>specifically for that external display</strong>.</li>
+          <li>Leave Screen on <strong>Auto (Follow Game)</strong> — ValoStretch tracks the active VALORANT window and restores each screen's own native max mode independently.</li>
+          <li>When clicking <strong>Monitor ▾</strong>, disable <strong>ONLY</strong> the monitor you play VALORANT on.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第 3 步：全屏幕档位表 + 添加分辨率/CRU -->
+  <div class="sec" id="s3">
+    <h2><span class="num">3</span><span class="zh">添加自定义分辨率（含带鱼屏 / 1080P / 2K / 2.5K / 4K 全档位 + CRU 手把手）</span><span class="en">Add Custom Resolutions (All Tiers + CRU Walkthrough)</span></h2>
+    <div class="zh">
+      <p>无畏契约只有在宽高比 <strong>≥ 1.451</strong> 时才会保留「全屏窗口 + 填充」。所以除了带鱼屏可以用 16:9 免二段直接铺满外，其余 4:3 / 5:4 都需要配一对 <strong>「引导分辨率（保填充）」+「目标分辨率（真拉伸）」</strong>（同高或同宽切换最快不黑屏）：</p>
+    </div>
+    <div class="en">
+      <p>VALORANT keeps Windowed Fullscreen + Fill only at aspect ratios <strong>≥ 1.451</strong>. Pair a Fill-safe <strong>Bridge</strong> mode with your <strong>Target</strong> stretched mode (same height or width switches fastest):</p>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th><span class="zh">显示器档位</span><span class="en">Display Tier</span></th>
+          <th><span class="zh">引导分辨率（大厅保填充）</span><span class="en">Bridge (Lobby / Fill)</span></th>
+          <th><span class="zh">目标拉伸分辨率（进局真拉伸）</span><span class="en">Target (In-Match)</span></th>
+          <th><span class="zh">比例与特点</span><span class="en">Notes</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr data-tier="uw1440"><td><strong>带鱼屏 1440P</strong> (<code>3440×1440</code> / <code>5120×1440</code>)</td><td><code>2560×1440</code> 或 <code>2096×1440</code></td><td><code>2560×1440</code> (免二段) / <code>1920×1440</code></td><td><span class="zh"><strong>带鱼屏首选</strong>：2560×1440 通常自带满刷，直接铺满 21:9 无需建自定义</span><span class="en">2560×1440 is built-in 1-step stretched on 21:9</span></td></tr>
+        <tr data-tier="uw1080"><td><strong>带鱼屏 1080P</strong> (<code>2560×1080</code> / <code>3840×1080</code>)</td><td><code>1920×1080</code> 或 <code>1568×1080</code></td><td><code>1920×1080</code> (免二段) / <code>1440×1080</code></td><td><span class="zh">1920×1080 原生自带免二段；想拉更宽用 1568/1920 → 1440×1080</span><span class="en">1920×1080 built-in 1-step, or 4:3 two-step</span></td></tr>
+        <tr data-tier="uw1600"><td><strong>带鱼屏 1600P</strong> (<code>3840×1600</code>)</td><td><code>2560×1600</code> 或 <code>2324×1600</code></td><td><code>2560×1600</code> (免二段) / <code>2132×1600</code></td><td><span class="zh">1600p 带鱼屏满高清晰方案</span><span class="en">Full vertical height for 1600p UW</span></td></tr>
+        <tr data-tier="1080p"><td><strong>1080P</strong> (<code>1920×1080</code>)</td><td><code>1568×1080</code></td><td><code>1440×1080</code> / <code>1350×1080</code></td><td><span class="zh"><strong>1080P 首选</strong>：同高切换极快、画质最清晰</span><span class="en">Sharpest 4:3 / 5:4 for 1080p</span></td></tr>
+        <tr data-tier="2k"><td><strong>2K</strong> (<code>2560×1440</code>)</td><td><code>2096×1440</code></td><td><code>1920×1440</code> / <code>1800×1440</code></td><td><span class="zh"><strong>2K 首选</strong>：原生纵像素不发糊</span><span class="en">Native 1440p vertical clarity</span></td></tr>
+        <tr data-tier="25k"><td><strong>2.5K 16:10</strong> (<code>2560×1600</code>)</td><td><code>2324×1600</code></td><td><code>2132×1600</code></td><td><span class="zh">16:10 游戏本内屏满高 4:3</span><span class="en">16:10 laptop native vertical 4:3</span></td></tr>
+        <tr data-tier="4k"><td><strong>4K</strong> (<code>3840×2160</code>)</td><td><code>3136×2160</code></td><td><code>2880×2160</code></td><td><span class="zh">4K 超清 4:3 真拉伸</span><span class="en">UHD 4:3 stretched</span></td></tr>
+        <tr data-tier="classic"><td><strong>任意屏通用经典</strong></td><td><code>1280×882</code></td><td><code>1280×960</code> / <code>1280×1024</code></td><td><span class="zh">经典 CS / 瓦手感，所有屏幕通用</span><span class="en">Classic CS/VALORANT feel</span></td></tr>
+      </tbody>
+    </table>
+
+    <div class="grid2">
+      <div class="mini">
+        <b><span class="zh">方式 A：NVIDIA / AMD 驱动面板添加</span><span class="en">Method A: NVIDIA / AMD Driver Panel</span></b>
+        <div class="zh">
+          <ol>
+            <li><strong>N 卡</strong>：NVIDIA 控制面板 → 更改分辨率（选对屏幕）→ <strong>自定义...</strong> → 勾选「启用显示器未公开的分辨率」→ 创建自定义分辨率 → 填入水平×垂直像素和<strong>最高刷新率</strong> → 测试 → 确定。</li>
+            <li><strong>A 卡</strong>：AMD Software → 显示器 → <strong>自定义分辨率 → 新建</strong> → 同样按最高刷新率添加。</li>
+            <li><strong>切记：</strong>添加完后在驱动面板里<strong>切回你的原生桌面分辨率</strong>再关闭窗口！</li>
+          </ol>
+        </div>
+        <div class="en">
+          <ol>
+            <li><strong>NVIDIA</strong>: Change resolution → Customize → Enable resolutions not exposed → Create Custom Resolution at <strong>max Hz</strong> → Test → OK.</li>
+            <li><strong>AMD</strong>: Display → Custom Resolutions → Create New at max Hz.</li>
+            <li>Always switch back to your native desktop mode before closing the panel.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="mini">
+        <b><span class="zh">方式 B：CRU 添加（核显 / 混合本 / DSC 屏专用）</span><span class="en">Method B: CRU (Intel / Hybrid / DSC Monitors)</span></b>
+        <div class="zh">
+          <ol>
+            <li>下载免费开源工具 <strong>CRU (Custom Resolution Utility)</strong> 解压运行 <code>CRU.exe</code>。</li>
+            <li>顶部下拉框选带 <code>(active)</code> 的那块游戏显示器。</li>
+            <li>点 <strong>Detailed resolutions → Add...</strong>：Timing 选 <code>Automatic PC</code>（高刷屏选 <code>Exact reduced</code>），填入像素（如 <code>1568</code> × <code>1080</code>）和你的<strong>最高刷新率</strong> → OK；再同样加一个目标分辨率（如 <code>1440</code> × <code>1080</code>）。</li>
+            <li>点 CRU 底部 <code>OK</code> 退出，再双击同目录的 <strong><code>restart64.exe</code></strong>（屏幕闪一下即生效，不需要重启电脑！）。</li>
+          </ol>
+        </div>
+        <div class="en">
+          <ol>
+            <li>Run <code>CRU.exe</code> and pick your <code>(active)</code> gaming display at the top.</li>
+            <li>Under <strong>Detailed resolutions → Add...</strong>, choose Timing <code>Automatic PC</code> (or <code>Exact reduced</code> for high Hz), enter width, height, and max Hz → OK. Add both Bridge and Target modes.</li>
+            <li>Click OK to close CRU, then run <code>restart64.exe</code> to reload the display driver instantly.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="imgbox"><img src="assets/workflow-guide-zh.png" class="zh" alt="Workflow ZH"><img src="assets/workflow-guide-en.png" class="en" alt="Workflow EN"></div>
+  </div>
+
+  <!-- 第 4 步：主界面与游戏内设置 -->
+  <div class="sec" id="s4">
+    <h2><span class="num">4</span><span class="zh">主界面功能详解 &amp; 无畏契约游戏内唯一需要确认的设置</span><span class="en">Main Interface &amp; In-Game Video Settings</span></h2>
+    <div class="zh">
+      <div class="tip ok">
+        <strong>游戏内画面设置（只需确认 1 次）：</strong> 打开无畏契约 → 设置 → 画面 → 常规：显示模式保持 <strong>「全屏窗口」</strong>，画面比例方式保持 <strong>「填充」</strong>。点过软件「锁定配置」后这两项会自动锁死，之后进游戏完全不用再进设置改任何东西！
+      </div>
+      <ul>
+        <li><strong>底栏「● 配置体检」</strong>：随时一键重查 6 项配置状态（全绿即完美就绪）。</li>
+        <li><strong>「方案 ▾」</strong>：自动识别当前屏幕所有满刷可用方案（含带鱼屏免二段方案），点选即可。</li>
+        <li><strong>「锁定配置 / 更新配置」</strong>：关掉游戏后点一下，自动锁定全屏窗口+填充+只读并同步尺寸（切了新分辨率档位后按钮变黄时再点一次，防止旧尺寸撑爆屏幕）。</li>
+        <li><strong>「监视器 / 监视器 ▾」</strong>：单屏点一下直接禁用；多屏/外接屏弹出列表<strong>只禁用玩游戏的那块屏</strong>。</li>
+        <li><strong>日常使用</strong>：直接双击桌面原来的「无畏契约」图标，ValoStretch 会静默进托盘（仅占 <strong>~1 MB</strong> 物理内存），全程全自动：启动切引导 → 进局自动拉 → 打完回厅保填充 → 退游还原桌面 → 关启动器自动退出。手动快捷键默认 <code>F9</code> 切换 / <code>F10</code> 恢复桌面。</li>
+      </ul>
+    </div>
+    <div class="en">
+      <div class="tip ok">
+        <strong>In-Game Video Settings:</strong> Keep Display Mode on <strong>Windowed Fullscreen</strong> and Aspect Ratio Method on <strong>Fill</strong> (automatically locked once you click <strong>Lock Config</strong>).
+      </div>
+      <p>After Setup Check shows all green, just launch VALORANT normally from your desktop shortcut. ValoStretch runs silently in the tray (~1 MB RAM), switches automatically between Bridge and Target on match transitions, restores native desktop on exit, and quits when the launcher closes. Hotkeys: <code>F9</code> toggle / <code>F10</code> restore.</p>
+    </div>
+    <div class="imgbox"><img src="assets/hero-bilingual.png" alt="Hero UI"></div>
+    <div class="imgbox"><img src="assets/annotated-ui-zh.png" class="zh" alt="Annotated ZH"><img src="assets/annotated-ui-en.png" class="en" alt="Annotated EN"></div>
+  </div>
+
+  <!-- 第 5 步：五大常见翻车秒修 -->
+  <div class="sec" id="s5">
+    <h2><span class="num">5</span><span class="zh">五大高频问题秒修指南（点开对应问题直接看解法）</span><span class="en">Top 5 Troubleshooting Fixes</span></h2>
+
+    <details class="faq" open>
+      <summary><span class="zh">1. 切拉伸后游戏画面「只显示左上角一个角落 / 放大裁切 / 显示不全」怎么办？</span><span class="en">1. Screen only shows the top-left corner / zoomed-in &amp; cropped?</span></summary>
+      <div class="body zh">
+        <p>高分辨率笔记本（系统默认 125% / 150% / 200% 缩放）、带鱼屏和混合显卡最容易遇到，<strong>按下面 3 步 100% 解决</strong>：</p>
+        <ol>
+          <li><strong>关掉游戏，点软件底栏「● 配置体检」→ 检查第 ③ 项</strong>：如果提示「一键同步 / 一键锁定」，点一下清除 <code>GameUserSettings.ini</code> 里残留的旧大分辨率并归零窗口坐标。</li>
+          <li><strong>点体检第 ⑥ 项「打开游戏位置」</strong>（或自己找到 <code>VALORANT-Win64-Shipping.exe</code>）：<strong>右键 → 属性 → 兼容性 → 更改高 DPI 设置 → 勾选底部的「替代高 DPI 缩放行为」→ 下拉选「应用程序」→ 确定 → 应用！</strong>（这步治好 90% 的只显示左上角 1/4 问题！）</li>
+          <li><strong>关闭显卡的 VSR / DSR</strong>，并确认是在<strong>实际输出屏幕的那块显卡面板</strong>里开了全屏拉伸（A+N 混合本在 AMD Software 里改）。</li>
+        </ol>
+      </div>
+      <div class="body en">
+        <ol>
+          <li>Close VALORANT, open <strong>● Setup Check</strong> → click <strong>Sync Now / Lock Now</strong> on item #3 to clear stale high-res values.</li>
+          <li>Click <strong>Open Exe Dir</strong> on item #6 → right-click <code>VALORANT-Win64-Shipping.exe</code> → <strong>Properties → Compatibility → Change high DPI settings</strong> → check <strong>Override high DPI scaling behavior</strong> → select <strong>Application</strong> → Apply.</li>
+          <li>Disable AMD VSR / NVIDIA DSR and confirm full-panel scaling is enabled in the actual display-driving GPU panel.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="faq">
+      <summary><span class="zh">2. 进局内检测不到（一直显示「游戏中」不自动切，还得手动按 F9）怎么办？</span><span class="en">2. Doesn't detect Lobby / In-Game automatically (have to press F9)?</span></summary>
+      <div class="body zh">
+        <ol>
+          <li>游戏开着时打开软件，看右上角状态字：
+            <ul>
+              <li>显示橙色 <strong><code>⚠ 定位日志</code></strong>：游戏装在冷门路径，<strong>直接点那几个橙色字</strong>选一次你的 <code>ShooterGame.log</code> 或 <code>GameUserSettings.ini</code> 即永久联通。</li>
+              <li>显示橙色 <strong><code>⚠ 日志只读</code></strong>：你之前照网上的“帧数优化教程”把 <code>Logs</code> 或 <code>ShooterGame.log</code> 设成只读了，导致游戏写不进对局状态！<strong>点橙色字选一下文件，软件会自动帮你解掉只读</strong>（也检查启动参数里不要加 <code>-nolog</code>）。</li>
+              <li>已经显示绿色 <strong><code>● 大厅</code> / <code>● 局内</code></strong> 但画面没变：检查 <code>设置 ▾ → 对局切换</code> 是否开启、以及目标拉伸分辨率是不是在<strong>当前玩游戏的那块屏</strong>里建好了。</li>
+            </ul>
+          </li>
+        </ol>
+      </div>
+      <div class="body en">
+        <p>Check the top-right status text while VALORANT is running: click amber <strong>⚠ Locate Log</strong> to link a custom install folder permanently, or click <strong>⚠ Log R/O</strong> to auto-clear Read-Only on <code>ShooterGame.log</code> (also ensure <code>-nolog</code> isn't in launch options).</p>
+      </div>
+    </details>
+
+    <details class="faq">
+      <summary><span class="zh">3. 切完两边还是有黑边 / 没有拉满全屏？</span><span class="en">3. Still seeing black bars on the left and right?</span></summary>
+      <div class="body zh">
+        <ol>
+          <li>检查是否禁用了玩游戏那块屏的即插即用监视器（软件「体检 ④」应为绿色）。</li>
+          <li>检查「体检 ①」看你屏幕实际接在哪块显卡上：<strong>混合本（A 核显+N 独显 / Intel 核显+N 独显）必须在核显面板里开拉伸</strong>，改 N 卡没用。</li>
+          <li>检查显示器自身机身按键菜单（OSD）里的「画面比例 / Aspect Ratio」，设为「全屏 / Full / Wide」而非「1:1 / 点对点」。</li>
+        </ol>
+      </div>
+      <div class="body en">
+        <p>Verify PnP Monitor is disabled (Check #4), enable full-panel/stretched scaling in the <strong>display-driving GPU panel</strong> (Check #1), and ensure your monitor's built-in OSD Aspect Ratio is set to Full/Wide instead of 1:1.</p>
+      </div>
+    </details>
+
+    <details class="faq">
+      <summary><span class="zh">4. 切换时黑屏闪一下，或者掉到了 60Hz？</span><span class="en">4. Screen flashes black when switching or drops to 60Hz?</span></summary>
+      <div class="body zh">
+        <ul>
+          <li><strong>掉刷：</strong>添加自定义分辨率时漏填了最高刷新率（默认 60Hz），重新把引导和目标分辨率都按显示器满刷添加即可。</li>
+          <li><strong>黑屏闪：</strong>① 尽量选同高或同宽的黄金配对（如 <code>1568×1080 → 1440×1080</code>）；② 检查 Windows 服务里有没有把 <code>NVIDIA Display Container LS</code> 禁用，建议恢复为「自动」并启动。</li>
+        </ul>
+      </div>
+      <div class="body en">
+        <p>Make sure both Bridge and Target custom modes share the exact same max refresh rate, use same-height/width pairs, and keep the <code>NVIDIA Display Container LS</code> service running for instant GPU scaling.</p>
+      </div>
+    </details>
+
+    <details class="faq">
+      <summary><span class="zh">5. 会不会封号？（国服 ACE / 国际服 Vanguard）以及如何彻底卸载？</span><span class="en">5. Is this anti-cheat safe (Vanguard / ACE)? How to uninstall?</span></summary>
+      <div class="body zh">
+        <ul>
+          <li><strong>绝不封号：</strong>全部源码都在压缩包 <code>src/</code> 目录完全公开。<strong>零 <code>OpenProcess</code></strong>、不打开游戏进程、不读写内存、不注入 DLL、不改游戏窗口样式、无键鼠钩子与宏。只用 Windows 官方 <code>ChangeDisplaySettingsEx</code> 切分辨率、系统自带 <code>pnputil.exe</code> 开关监视器、以及纯只读方式读取本地明文日志 <code>ShooterGame.log</code>。</li>
+          <li><strong>物理级轻量：</strong>主程序 <code>199 KB</code>，安装后不生成任何日志或缓存；随启动器静默藏在托盘时稳态物理内存仅约 <strong><code>1 MB</code></strong>，进程优先级设为 <code>BelowNormal</code> 绝不抢游戏帧数。</li>
+          <li><strong>彻底卸载：</strong>①（可选）卸载前在软件「设置 ▾」点「还原游戏配置」并重新启用监视器；② 运行 <code>ValoStretchSetup.exe</code> 点 <strong>「卸载」</strong>，自动无损还原桌面的无畏契约原图标并删干净所有文件。</li>
+        </ul>
+      </div>
+      <div class="body en">
+        <ul>
+          <li><strong>100% Zero-Intrusion:</strong> Full auditable source in <code>src/</code>. Zero <code>OpenProcess</code>, zero memory access, zero injection, zero hooks/macros, zero window-style modification. Uses only official Win32 display APIs, built-in <code>pnputil.exe</code>, and shared read-only log reads.</li>
+          <li><strong>Clean Uninstall:</strong> Optionally restore game config and re-enable your monitor inside the app, then run <code>ValoStretchSetup.exe</code> → <strong>Uninstall</strong> to restore your original shortcut and remove all files.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+var currentHw=null,currentAuto=false;
+function toggleLang(){
+  var en=document.body.classList.toggle('lang-en');
+  document.getElementById('btnLang').textContent=en?'切换为简体中文':'Switch to English';
+  if(currentHw)renderHwProfile(currentHw,currentAuto);
+}
+function showTab(id,btn){
+  var ps=document.querySelectorAll('.panel'),ts=document.querySelectorAll('.tab');
+  for(var i=0;i<ps.length;i++)ps[i].classList.remove('active');
+  for(var i=0;i<ts.length;i++)ts[i].classList.remove('active');
+  var el=document.getElementById('tab-'+id);
+  if(el)el.classList.add('active');
+  if(btn)btn.classList.add('active');
+}
+function selectTabById(id){
+  var idx={nv:0,amd:1,intel:2,ext:3}[id];
+  var ts=document.querySelectorAll('.tab');
+  if(idx!==undefined&&ts[idx])showTab(id,ts[idx]);
+}
+function renderHwProfile(hw,isAuto){
+  currentHw=hw;
+  currentAuto=!!isAuto;
+  var en=document.body.classList.contains('lang-en');
+  var tagsEl=document.getElementById('hwTags'),stepsEl=document.getElementById('hwSteps'),titleEl=document.getElementById('hwTitle');
+  var gpuLabel=hw.gpu==='amd'?(hw.hybrid?(en?'AMD iGPU Output + NVIDIA dGPU (Hybrid)':'AMD 核显输出 + NVIDIA 独显 (混合显卡)'):'AMD')
+    :(hw.gpu==='intel'?(hw.hybrid?(en?'Intel iGPU Output + NVIDIA dGPU (Hybrid)':'Intel 核显输出 + NVIDIA 独显 (混合显卡)'):'Intel GPU'):'NVIDIA');
+  var tierRes=(en?{uw1440:'2560×1440 (1-step) / 2096×1440 → 1920×1440',uw1080:'1920×1080 (1-step) / 1568×1080 → 1440×1080',uw1600:'2560×1600 (1-step) / 2324×1600 → 2132×1600',
+    '4k':'3136×2160 → 2880×2160','25k':'2324×1600 → 2132×1600','2k':'2096×1440 → 1920×1440','1080p':'1568×1080 → 1440×1080 (or 1280×882 → 1280×960)',classic:'1280×882 → 1280×960'}
+    :{uw1440:'2560×1440 (免二段) / 2096×1440 → 1920×1440',uw1080:'1920×1080 (免二段) / 1568×1080 → 1440×1080',uw1600:'2560×1600 (免二段) / 2324×1600 → 2132×1600',
+    '4k':'3136×2160 → 2880×2160','25k':'2324×1600 → 2132×1600','2k':'2096×1440 → 1920×1440','1080p':'1568×1080 → 1440×1080 (或 1280×882 → 1280×960)',classic:'1280×882 → 1280×960'})[hw.tier]||'1280×882 → 1280×960';
+
+  titleEl.innerHTML=isAuto
+    ?(en?'🎯 Auto-Matched Your Hardware — Follow These Exact Steps':'🎯 已自动匹配你的硬件配置 — 只需照下面这几步配好即可')
+    :(en?'🎯 Tailored Setup Checklist for Your Selected Hardware':'🎯 已为你筛选专属硬件配置步骤');
+
+  var tags=[];
+  if(hw.w&&hw.h)tags.push(hw.w+'×'+hw.h+(hw.hz?(' · '+hw.hz+'Hz'):''));
+  tags.push(gpuLabel);
+  if(hw.tier&&hw.tier.indexOf('uw')===0)tags.push(en?'Ultrawide Monitor':'带鱼屏');
+  if(hw.multi)tags.push(en?'Multi-Monitor / External':'多屏 / 外接显示器');
+  if(hw.dpi>105)tags.push('<span class="tag warn">'+(en?'Windows Scaling '+hw.dpi+'% (Crop Risk)':'系统缩放 '+hw.dpi+'% (注意防缩角)')+'</span>');
+  tagsEl.innerHTML=tags.map(function(x){return x.indexOf('<span')===0?x:'<span class="tag">'+x+'</span>';}).join('');
+  tagsEl.style.display='flex';
+
+  var st=[];
+  if(hw.gpu==='amd'){
+    st.push(en?'<b>1. Scaling:</b> Open <b>AMD Software → Display</b> → enable <b>GPU Scaling + Full Panel</b> (do NOT change scaling in NVIDIA Control Panel on hybrid laptops).'
+      :'<b>1. 开全屏缩放：</b>打开 <b>AMD Software → 显示器</b> → 开启「GPU 缩放」+ 选「全面板」（'+(hw.hybrid?'混合本改 N 卡面板无效，必须在 A 核显里改！':'关闭 VSR 虚拟超分')+'）。');
+  }else if(hw.gpu==='intel'){
+    st.push(en?'<b>1. Scaling:</b> Open <b>Intel Graphics Command Center → Display → General → Scale</b> → select <b>Stretched</b> (and use <b>CRU + restart64.exe</b> to add custom modes).'
+      :'<b>1. 开全屏缩放：</b>打开 <b>英特尔显卡控制中心 → 显示 → 常规 → 缩放</b> → 选 <b>「拉伸」</b>（看不到先临时把系统切 1280×720 再切回），并用 <b>CRU + restart64.exe</b> 添加自定义分辨率。');
+  }else{
+    st.push(en?'<b>1. Scaling:</b> Open <b>NVIDIA Control Panel → Adjust desktop size and position</b> → choose <b>Full-screen + GPU</b> + check Override (turn DSR off).'
+      :'<b>1. 开全屏缩放：</b>打开 <b>NVIDIA 控制面板 → 调整桌面尺寸和位置</b> → 选 <b>「全屏」+ GPU 缩放 + 勾选覆盖</b>（并关闭 3D 设置里的 DSR）。');
+  }
+  st.push((en?'<b>2. Recommended Pair:</b> Add &amp; pick ':'<b>2. 推荐分辨率方案：</b>按最高刷新率添加并选择 ')+'<code>'+tierRes+'</code>'+(en?' at your max refresh rate (highlighted green in the table below).':'（已在下方表格里为你标绿高亮）。'));
+  if(hw.multi){
+    st.push(en?'<b>3. External Monitor:</b> Keep Screen on <b>Auto (Follow Game)</b>, add custom modes on the external display itself, and disable <b>ONLY</b> your gaming monitor under PnP Monitor.'
+      :'<b>3. 多屏 / 外接屏：</b>软件「屏幕」保持 <b>自动跟随</b>；点「监视器 ▾」时<b>只禁用你玩游戏的那一块屏</b>。');
+  }
+  if(hw.dpi>105){
+    st.push(en?'<b>4. Prevent Corner-Only Cropping:</b> Because Windows scaling is '+hw.dpi+'%, right-click <code>VALORANT-Win64-Shipping.exe</code> → Properties → Compatibility → Change high DPI settings → check Override → <b>Application</b>.'
+      :'<b>4. 防只显示左上角一个角落（重点！）：</b>检测到系统缩放 '+hw.dpi+'%，请右键 <code>VALORANT-Win64-Shipping.exe</code> → 属性 → 兼容性 → 更改高 DPI 设置 → 勾选替代高 DPI 缩放行为 → 选 <b>「应用程序」</b>！');
+  }
+  st.push(en?'<b>Final Step:</b> Click <b>● Setup Check</b> at the bottom of ValoStretch and make all items green.'
+    :'<b>最后一步：</b>打开软件点底栏 <b>「● 配置体检」</b>，把亮橙色的项一键点成全绿即可开玩！');
+
+  stepsEl.innerHTML=st.map(function(x){return '<li>'+x+'</li>';}).join('');
+  stepsEl.style.display='block';
+
+  selectTabById(hw.gpu);
+  var trs=document.querySelectorAll('tr[data-tier]');
+  for(var i=0;i<trs.length;i++)trs[i].classList.toggle('rec-row',trs[i].getAttribute('data-tier')===hw.tier);
+}
+function applyManualHw(){
+  renderHwProfile({
+    gpu:document.getElementById('selGpu').value,
+    hybrid:document.getElementById('selGpu').value!=='nv',
+    tier:document.getElementById('selTier').value,
+    multi:document.getElementById('chkMulti').checked,
+    dpi:document.getElementById('chkDpi').checked?150:100
+  },false);
+}
+(function initFromUrl(){
+  var raw=(location.hash?location.hash.substring(1):'')||(location.search?location.search.substring(1):'');
+  var params={};
+  if(raw&&raw.indexOf('=')>0){
+    raw.split('&').forEach(function(kv){var p=kv.split('=');if(p.length===2)params[p[0]]=decodeURIComponent(p[1]);});
+  }
+  if(params.lang==='en'||(!params.lang&&navigator.language&&navigator.language.toLowerCase().indexOf('zh')!==0)){
+    document.body.classList.add('lang-en');
+    document.getElementById('btnLang').textContent='切换为简体中文';
+  }
+  if(params.gpu){
+    var hw={
+      gpu:params.gpu,
+      hybrid:params.hybrid==='1',
+      tier:params.tier||'1080p',
+      w:parseInt(params.w||'0',10),
+      h:parseInt(params.h||'0',10),
+      hz:parseInt(params.hz||'0',10),
+      multi:params.multi==='1',
+      dpi:parseInt(params.dpi||'100',10)
+    };
+    document.getElementById('selGpu').value=hw.gpu;
+    var tierSel=document.getElementById('selTier');
+    for(var i=0;i<tierSel.options.length;i++){if(tierSel.options[i].value===hw.tier)tierSel.value=hw.tier;}
+    document.getElementById('chkMulti').checked=hw.multi;
+    document.getElementById('chkDpi').checked=hw.dpi>105;
+    renderHwProfile(hw,true);
+  }
+})();
+</script>
+</body>
+</html>
